@@ -17,7 +17,7 @@ const TIME_COUNT_WITH_FRACTION_REGEX = new RegExp(
  * || <digit>+   || "." <digit>+ || "h" | "m" | "s" | "ms" | "f" | "t"
  */
 const OFFSET_TIME_REGEX = new RegExp(
-	`(${TIME_COUNT_WITH_FRACTION_REGEX.source})(${TIME_METRIC_UNIT_REGEX.source})`,
+	`^(${TIME_COUNT_WITH_FRACTION_REGEX.source})(${TIME_METRIC_UNIT_REGEX.source})$`,
 );
 
 export type OffsetTimeUnit = Unit<"h" | "m" | "s" | "ms" | "f" | "t">;

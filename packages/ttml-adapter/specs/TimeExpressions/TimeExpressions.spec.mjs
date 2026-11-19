@@ -99,6 +99,9 @@ describe("Clock Time conversion to time matcher", () => {
 	});
 
 	it("Should not convert values with leading or trailing characters", () => {
+		expect(matchClockTimeExpression("00:00:01.000x")).toBe(null);
+		expect(matchClockTimeExpression("x00:00:01")).toBe(null);
+		/* Would otherwise steal the time part of a wallclock date-time */
 		expect(matchClockTimeExpression("wallclock(2023-08-13T01:49:13)")).toBe(null);
 	});
 });
@@ -121,6 +124,10 @@ describe("Offset time conversion to time matcher", () => {
 		expect(matchOffsetTimeExpression("1x5s")).toBe(null);
 	});
 
+	it("Should not convert values with leading or trailing characters", () => {
+		expect(matchOffsetTimeExpression("2msx")).toBe(null);
+		expect(matchOffsetTimeExpression("x2s")).toBe(null);
+	});
 });
 
 /** wallclock( <lwsp>? ( date-time | wall-time | date ) <lwsp>? ) */
