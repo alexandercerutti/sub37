@@ -112,6 +112,11 @@ describe("Offset time conversion to time matcher", () => {
 		expect(matchOffsetTimeExpression("500ms")).toMatchObject({ value: 500, metric: "ms" });
 		expect(matchOffsetTimeExpression("10m")).toMatchObject({ value: 10, metric: "m" });
 	});
+
+	it("Should not convert a fraction separated by a character other than '.'", () => {
+		expect(matchOffsetTimeExpression("1x5s")).toBe(null);
+	});
+
 });
 
 /** wallclock( <lwsp>? ( date-time | wall-time | date ) <lwsp>? ) */

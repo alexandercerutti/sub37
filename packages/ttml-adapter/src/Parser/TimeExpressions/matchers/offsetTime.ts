@@ -9,7 +9,7 @@ import { createUnit } from "../../Unit.js";
 const TIME_METRIC_UNIT_REGEX = /t|f|ms|s|m|h/;
 
 const TIME_COUNT_WITH_FRACTION_REGEX = new RegExp(
-	`${AT_LEAST_ONE_DIGIT_TIME_REGEX.source}(?:\.${AT_LEAST_ONE_DIGIT_TIME_REGEX.source})?`,
+	`${AT_LEAST_ONE_DIGIT_TIME_REGEX.source}(?:\\.${AT_LEAST_ONE_DIGIT_TIME_REGEX.source})?`,
 );
 
 /**
