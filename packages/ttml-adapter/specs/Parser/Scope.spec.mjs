@@ -520,5 +520,68 @@ describe("Scope and contexts", () => {
 				expect(readScopeDocumentContext(scope).attributes["ttp:cellResolution"]).toEqual([40, 20]);
 			});
 		});
+
+		describe("ttp:frameRate", () => {
+			/**
+			 * TTML2 §7.2.5: "If not specified, the frame rate must be considered [...]
+			 * if no application defined frame rate applies, then thirty (30) frames per second."
+			 */
+			it("should default to 30 when not specified", () => {
+				const scope = createScope(
+					undefined,
+					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
+				);
+				expect(readScopeDocumentContext(scope).attributes["ttp:frameRate"]).toBe(30);
+			});
+
+			it("should default to 30 when not greater than 0", () => {
+				const scope = createScope(
+					undefined,
+					createDocumentContext(new NodeTree(), {
+						"xml:lang": "",
+						"ttp:frameRate": "0",
+					}),
+				);
+				expect(readScopeDocumentContext(scope).attributes["ttp:frameRate"]).toBe(30);
+			});
+
+			it("should use the provided value when valid", () => {
+				const scope = createScope(
+					undefined,
+					createDocumentContext(new NodeTree(), {
+						"xml:lang": "",
+						"ttp:frameRate": "25",
+					}),
+				);
+				expect(readScopeDocumentContext(scope).attributes["ttp:frameRate"]).toBe(25);
+			});
+		});
+
+		describe("ttp:tickRate", () => {
+			/**
+			 * TTML2 §7.2.10: "If not specified, then if a frame rate is specified, the tick rate
+			 * must be considered to be the effective frame rate multiplied by the sub-frame rate
+			 * [...]; or, if no frame rate is specified, the tick rate must be considered to be one (1)"
+			 */
+			it("should default to 1 when neither ttp:tickRate nor ttp:frameRate are specified", () => {
+				const scope = createScope(
+					undefined,
+					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
+				);
+				expect(readScopeDocumentContext(scope).attributes["ttp:tickRate"]).toBe(1);
+			});
+
+			it("should default to ttp:frameRate multiplied by ttp:subFrameRate when only frame rates are specified", () => {
+				const scope = createScope(
+					undefined,
+					createDocumentContext(new NodeTree(), {
+						"xml:lang": "",
+						"ttp:frameRate": "25",
+						"ttp:subFrameRate": "2",
+					}),
+				);
+				expect(readScopeDocumentContext(scope).attributes["ttp:tickRate"]).toBe(50);
+			});
+		});
 	});
 });

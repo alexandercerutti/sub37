@@ -185,15 +185,15 @@ function getDropModeResolvedValue(
 
 function getFrameRateResolvedValue(
 	frameRate: string | undefined,
-): DocumentAttributes["ttp:frameRate"] {
+): DocumentAttributes["ttp:frameRate"] | undefined {
 	if (!frameRate) {
-		return 1;
+		return undefined;
 	}
 
 	const parsed = parseFloat(frameRate);
 
 	if (Number.isNaN(parsed) || parsed <= 0) {
-		return 1;
+		return undefined;
 	}
 
 	return parsed;
