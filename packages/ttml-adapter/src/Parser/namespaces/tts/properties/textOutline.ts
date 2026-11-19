@@ -19,8 +19,8 @@ export function cssTransform(
 	}
 
 	const outlineColor: string | undefined = value[0]?.value.value;
-	const outlineThickness: string | undefined = value[1]?.value.value.toString();
-	const outlineBlurRadius: string | undefined = value[2]?.value.value.toString();
+	const outlineThickness: string | undefined = value[1]?.value.value.toString() || "0px";
+	const outlineBlurRadius: string | undefined = value[2]?.value.value.toString() || "0px";
 
 	/**
 	 * For some kind of reason, Web Animation API doesn't support animating `-webkit-text-stroke`
@@ -29,8 +29,8 @@ export function cssTransform(
 	 */
 
 	return [
-		["text-shadow", `1px 1px ${outlineBlurRadius || 0}px ${outlineColor || "currentColor"}`],
-		["-webkit-text-stroke", `${outlineThickness || 0}px ${outlineColor || "currentColor"}`],
+		["text-shadow", `1px 1px ${outlineBlurRadius || 0} ${outlineColor || "currentColor"}`],
+		["-webkit-text-stroke", `${outlineThickness || 0} ${outlineColor || "currentColor"}`],
 	];
 }
 
