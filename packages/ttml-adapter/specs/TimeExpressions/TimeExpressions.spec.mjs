@@ -107,6 +107,11 @@ describe("Offset time conversion to time matcher", () => {
 		expect(matchOffsetTimeExpression("10.500f")).toMatchObject({ value: 10.5, metric: "f" });
 		expect(matchOffsetTimeExpression("10.050f")).toMatchObject({ value: 10.05, metric: "f" });
 	});
+
+	it("Should read 'ms' as milliseconds, not as minutes", () => {
+		expect(matchOffsetTimeExpression("500ms")).toMatchObject({ value: 500, metric: "ms" });
+		expect(matchOffsetTimeExpression("10m")).toMatchObject({ value: 10, metric: "m" });
+	});
 });
 
 /** wallclock( <lwsp>? ( date-time | wall-time | date ) <lwsp>? ) */

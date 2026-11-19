@@ -3,9 +3,10 @@ import type { Unit } from "../../Unit.js";
 import { createUnit } from "../../Unit.js";
 
 /**
- * hours | minutes | seconds | milliseconds | frames | ticks
+ * ticks | frames | milliseconds | seconds | minutes | hours
+ * Order reversed by specificity as "ms" can't be confused with "m" for minutes
  */
-const TIME_METRIC_UNIT_REGEX = /h|m|s|ms|f|t/;
+const TIME_METRIC_UNIT_REGEX = /t|f|ms|s|m|h/;
 
 const TIME_COUNT_WITH_FRACTION_REGEX = new RegExp(
 	`${AT_LEAST_ONE_DIGIT_TIME_REGEX.source}(?:\.${AT_LEAST_ONE_DIGIT_TIME_REGEX.source})?`,
