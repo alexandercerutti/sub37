@@ -22,7 +22,7 @@ import { createUnit } from "../../Unit.js";
  */
 
 const WALLCLOCK_DATETIME_REGEX = new RegExp(
-	`wallclock\\(\\s*${DATE_REGEX.source}T(?:${HHMMSS_TIME_REGEX.source})\\s*\\)`,
+	`^wallclock\\(\\s*${DATE_REGEX.source}T(?:${HHMMSS_TIME_REGEX.source})\\s*\\)$`,
 );
 
 /**
@@ -36,7 +36,7 @@ const WALLCLOCK_DATETIME_REGEX = new RegExp(
  * wallclock(22:10:15 )
  * wallclock( 22:10:15.000)
  */
-const WALLCLOCK_WALLTIME_REGEX = new RegExp(`wallclock\\(\\s*${HHMMSS_TIME_REGEX.source}\\s*\\)`);
+const WALLCLOCK_WALLTIME_REGEX = new RegExp(`^wallclock\\(\\s*${HHMMSS_TIME_REGEX.source}\\s*\\)$`);
 
 /**
  * @definition
@@ -54,7 +54,7 @@ const WALLCLOCK_WALLTIME_REGEX = new RegExp(`wallclock\\(\\s*${HHMMSS_TIME_REGEX
  * ```
  */
 
-const WALLCLOCK_DATE_REGEX = new RegExp(`wallclock\\(\\s*${DATE_REGEX.source}\\s*\\)`);
+const WALLCLOCK_DATE_REGEX = new RegExp(`^wallclock\\(\\s*${DATE_REGEX.source}\\s*\\)$`);
 export type WallClockUnit = Unit<"date">;
 
 function toWallClockWallTimeMatch(

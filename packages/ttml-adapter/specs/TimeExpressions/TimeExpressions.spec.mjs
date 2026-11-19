@@ -97,6 +97,10 @@ describe("Clock Time conversion to time matcher", () => {
 			metric: "subframes",
 		});
 	});
+
+	it("Should not convert values with leading or trailing characters", () => {
+		expect(matchClockTimeExpression("wallclock(2023-08-13T01:49:13)")).toBe(null);
+	});
 });
 
 /** time-count fraction? metric */
@@ -150,5 +154,10 @@ describe("Wallclock time conversion to time matcher", () => {
 			value: new Date(2021, 9, 19).getTime(),
 			metric: "date",
 		});
+	});
+
+	it("should not convert values with trailing characters", () => {
+		expect(matchWallClockTimeExpression(`wallclock(22:10)x`)).toBe(null);
+		expect(matchWallClockTimeExpression(`wallclock(2021-10-19)x`)).toBe(null);
 	});
 });
