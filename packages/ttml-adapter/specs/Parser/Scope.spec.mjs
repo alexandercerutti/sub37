@@ -339,6 +339,51 @@ describe("Scope and contexts", () => {
 				expect(cues.length).toBe(0);
 			});
 		});
+
+		describe("time values with surrounding whitespace are parsed", () => {
+			it("unit", () => {
+				const scope = createScope(
+					undefined,
+					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
+					createTimeContext({
+						begin: " 1s ",
+						end: " 00:00:02.000 ",
+					}),
+				);
+
+				expect(readScopeTimeContext(scope).startTime).toBe(1000);
+				expect(readScopeTimeContext(scope).endTime).toBe(2000);
+
+				const durScope = createScope(
+					undefined,
+					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
+					createTimeContext({
+						begin: " 1s ",
+						dur: " 3s ",
+					}),
+				);
+
+				expect(readScopeTimeContext(durScope).endTime).toBe(4000);
+			});
+
+			it("integration", () => {
+				const cues = parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="">
+						<body>
+							<div>
+								<p begin=" 1s " end=" 00:00:02.000 ">text</p>
+								<p begin=" 3s " dur=" 2s ">text</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data;
+				expect(cues[0]).toMatchObject({ startTime: 1000, endTime: 2000 });
+				expect(cues[1]).toMatchObject({ startTime: 3000, endTime: 5000 });
+			});
+		});
 	});
 
 	describe("RegionContainerContext", () => {

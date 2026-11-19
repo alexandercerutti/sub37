@@ -334,14 +334,15 @@ function getReferenceBeginFromScope(scope: Scope): number {
 }
 
 function parseTimeString(
-	timeString: string | undefined,
+	rawTimeString: string | undefined,
 	timeDetails: TimeDetails,
 	referenceBegin: number = 0,
 ): number | undefined {
-	if (!timeString) {
+	if (!rawTimeString) {
 		return undefined;
 	}
 
+	const timeString = rawTimeString.trim();
 	const timeProvider = getTimeBaseProvider(timeDetails["ttp:timeBase"]);
 
 	{
@@ -368,7 +369,7 @@ function parseTimeString(
 		}
 	}
 
-	throw new UnrecognizedTimeFormatError(timeString);
+	throw new UnrecognizedTimeFormatError(rawTimeString);
 }
 
 class UnrecognizedTimeFormatError extends Error {
