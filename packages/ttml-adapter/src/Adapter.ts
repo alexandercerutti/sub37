@@ -544,8 +544,6 @@ export default class TTMLAdapter extends BaseAdapter {
 						const flowedRegion = regionContext?.getRegionById(token.attributes["region"]);
 
 						if (flowedRegion) {
-							treeScope = flowedRegion.scope;
-
 							contextsList.push(
 								createTemporalActiveContext({
 									regionIDRef: token.attributes["region"],

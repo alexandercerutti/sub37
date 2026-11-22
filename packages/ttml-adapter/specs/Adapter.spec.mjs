@@ -40,7 +40,7 @@ describe("Cues", () => {
 	describe("Timing semantics", () => {
 		describe("Region temporal activation", () => {
 			describe("Out-of-line regions", () => {
-				it("should let cue inherit them from an out-of-line region", () => {
+				it("should let cue inherit timing from an out-of-line region", () => {
 					const adapter = new TTMLAdapter();
 					const { data: cues } = parseResult(
 						adapter,
@@ -1040,6 +1040,36 @@ describe("Regions", () => {
 		expect(region).toBeDefined();
 		expect(region.getOrigin()).toEqual(["10%", "20%"]);
 		expect(region.width).toBe("80%");
+	});
+
+	describe("Element flowed into a region, inside a timed and styled ancestor...", () => {
+		const track = `
+			<tt xml:lang="en">
+				<head>
+					<layout>
+						<region xml:id="r1" />
+					</layout>
+				</head>
+				<body>
+					<div begin="10s" end="20s" tts:color="red">
+						<p region="r1">Hello</p>
+					</div>
+				</body>
+			</tt>
+		`;
+
+		it("should keep the ancestor's timing", () => {
+			const { data: cues } = parseResult(new TTMLAdapter(), track);
+			const cue = cues.find((c) => c.content.trim() === "Hello");
+			expect(cue).toMatchObject({ startTime: 10000, endTime: 20000 });
+		});
+
+		it("should keep the ancestor's inheritable styles", () => {
+			const { data: cues } = parseResult(new TTMLAdapter(), track);
+			const cue = cues.find((c) => c.content.trim() === "Hello");
+			const styles = cue?.entities.find(Entities.isLocalStyleEntity)?.styles ?? {};
+			expect(styles["color"]).toBe("red");
+		});
 	});
 });
 // #endregion
