@@ -40,6 +40,28 @@ The following are not yet implemented:
 - 3D stereoscopic offset (`tts:disparity`).
 - `ttp:profile` enforcement;
 
+### Notes on anonymous spans
+
+Even without exactly building ISD (Intermediate Synchronic Document, §11.3.1.3), this adapter resolves anonymous spans immediately in the processing flow, unlike the other possibility described by **[flow transformation]**. This specifically affects the usage of regions on descendants of paragraphs (**[associate region]**, point 3).
+
+```xml
+<div>
+	<p>
+		This
+		<span>
+			is
+			<span region="r1">sub37</span>
+			<span region="r2">a cool caption engine for the web</span>
+		</span>
+	</p>
+</div>
+```
+
+In this case, the anonymous spans "_This_" and "_is_" are not associated with any region: neither they, their ancestors nor their descendants specify one. They are therefore pruned, creating two 0-starting, indefinite-ending cues containing:
+
+- sub37 (in `r1`)
+- a cool caption engine for the web (in `r2`)
+
 ### Errors
 
 All errors produced during parsing are surfaced as `ParseError` objects through the `parse` generator. Non-critical errors are emitted as `CUE_ERROR` events by `@sub37/server` and do not halt parsing. Critical errors stop parsing immediately.

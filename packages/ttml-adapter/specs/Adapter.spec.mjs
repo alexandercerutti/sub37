@@ -957,6 +957,68 @@ describe("Regions", () => {
 		expect(cues[1].content).toBe("World");
 	});
 
+	it("should not emit text of a <p> that flows into no region, next to a span flowing into a region (anonymous span)", () => {
+		const adapter = new TTMLAdapter();
+		const { data: cues } = parseResult(
+			adapter,
+			`
+			<tt xml:lang="en">
+				<head>
+					<layout>
+						<region xml:id="r1" begin="0s" dur="5s" />
+					</layout>
+				</head>
+				<body>
+					<div>
+						<p>
+							Pruned
+							<span region="r1">
+								Hello
+							</span>
+						</p>
+					</div>
+				</body>
+			</tt>
+		`,
+		);
+
+		expect(cues.length).toBe(1);
+		expect(cues[0].region.id).toBe("r1");
+		expect(cues[0].content).toBe("Hello");
+	});
+
+	it("should not emit text of a <span> that flows into no region, next to a span flowing into a region (anonymous span)", () => {
+		const adapter = new TTMLAdapter();
+		const { data: cues } = parseResult(
+			adapter,
+			`
+			<tt xml:lang="en">
+				<head>
+					<layout>
+						<region xml:id="r1" begin="0s" dur="5s" />
+					</layout>
+				</head>
+				<body>
+					<div>
+						<p>
+							<span>
+								Pruned
+								<span region="r1">
+									Hello
+								</span>
+							</span>
+						</p>
+					</div>
+				</body>
+			</tt>
+		`,
+		);
+
+		expect(cues.length).toBe(1);
+		expect(cues[0].region.id).toBe("r1");
+		expect(cues[0].content).toBe("Hello");
+	});
+
 	it("should read tts:origin and tts:extent from a region into getOrigin() and width", () => {
 		const adapter = new TTMLAdapter();
 		const { data: cues } = parseResult(

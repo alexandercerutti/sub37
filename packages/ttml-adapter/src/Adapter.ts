@@ -278,6 +278,33 @@ export default class TTMLAdapter extends BaseAdapter {
 					}
 
 					/**
+					 * Respecting [associate region] rule number 3 from the ISD (Intermediate Synchronic Document)
+					 * construction step. Elements should be traversed in the post-order manner and check if an element
+					 * is associated with a region. This means that an anonymous span is placed right above an element
+					 * that flows into a region, it has to be pruned (or ignored, in this case).
+					 */
+
+					const temporalActiveContext = readScopeTemporalActiveContext(treeScope);
+
+					if (!isDefaultRegionActive(treeScope) && !temporalActiveContext?.region) {
+						errorContext.report(
+							new Error(
+								`Element '${token.content}' is not flowing into any region and default region is not active. Ignored.`,
+							),
+							false,
+						);
+
+						nodeTree.track(
+							createNodeWithAttributes(
+								createNodeWithScope(token, rootScope),
+								NodeAttributes.IGNORED,
+							),
+						);
+
+						break;
+					}
+
+					/**
 					 * Creating a new scope to allow
 					 * anonymous spans to access to parents
 					 * `timeContainer`. On their own, they do
@@ -761,6 +788,15 @@ export default class TTMLAdapter extends BaseAdapter {
 
 							markSubtreeIgnored(closingElement);
 							break;
+						}
+					}
+
+					for (let i = 0; i < closingElement.children.length; i++) {
+						const child = closingElement.children[i]!;
+
+						if (isNodeIgnored(child.content)) {
+							closingElement.children.splice(i, 1);
+							i--;
 						}
 					}
 
