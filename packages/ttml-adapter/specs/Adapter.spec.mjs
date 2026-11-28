@@ -661,6 +661,25 @@ describe("Cues", () => {
 			expect(animEntity).toBeDefined();
 			expect(animEntity.id).toBe("in:animation-a1");
 		});
+
+		it("should keep a <br> as a line break in the cue content", () => {
+			const cues = parse(`
+					<tt xml:lang="" ttp:timeBase="media">
+						<body>
+							<div>
+								<p xml:id="par-01" begin="0s" end="5s">
+									Hello
+									<br />
+									World
+								</p>
+							</div>
+						</body>
+					</tt>
+				`);
+
+			expect(cues.length).toBe(1);
+			expect(cues[0].content).toBe("Hello\nWorld");
+		});
 	});
 
 	describe("Cell Resolution", () => {
@@ -1017,6 +1036,94 @@ describe("Regions", () => {
 		expect(cues.length).toBe(1);
 		expect(cues[0].region.id).toBe("r1");
 		expect(cues[0].content).toBe("Hello");
+	});
+
+	it("should emit a cue for each span flowing into a different region inside the same span", () => {
+		const adapter = new TTMLAdapter();
+		const { data: cues, errors } = parseResult(
+			adapter,
+			`
+			<tt xml:lang="en">
+				<head>
+					<layout>
+						<region xml:id="r1" begin="0s" dur="5s" />
+						<region xml:id="r2" begin="0s" dur="5s" />
+					</layout>
+				</head>
+				<body>
+					<div>
+						<p>
+							<span>
+								<span region="r1">
+									Hello
+								</span>
+								<span region="r2">
+									World
+								</span>
+							</span>
+						</p>
+					</div>
+				</body>
+			</tt>
+		`,
+		);
+
+		expect(errors).toEqual([]);
+		expect(cues.length).toBe(2);
+		expect(cues[0].region.id).toBe("r1");
+		expect(cues[0].content).toBe("Hello");
+		expect(cues[1].region.id).toBe("r2");
+		expect(cues[1].content).toBe("World");
+	});
+
+	it("should not emit text following a span flowing into a region, inside a span that flows into no region", () => {
+		const adapter = new TTMLAdapter();
+		const { data: cues } = parseResult(
+			adapter,
+			`
+			<tt xml:lang="en">
+				<head>
+					<layout>
+						<region xml:id="r1" begin="0s" dur="5s" />
+					</layout>
+				</head>
+				<body>
+					<div>
+						<p><span><span region="r1">Hello</span>Pruned</span></p>
+					</div>
+				</body>
+			</tt>
+		`,
+		);
+
+		expect(cues.length).toBe(1);
+		expect(cues[0].region.id).toBe("r1");
+		expect(cues[0].content).toBe("Hello");
+	});
+
+	it("should keep the document order when a span flows into the same region of its ancestor", () => {
+		const adapter = new TTMLAdapter();
+		const { data: cues } = parseResult(
+			adapter,
+			`
+			<tt xml:lang="en">
+				<head>
+					<layout>
+						<region xml:id="r1" begin="0s" dur="5s" />
+					</layout>
+				</head>
+				<body>
+					<div region="r1">
+						<p>Hello<span region="r1">World</span></p>
+					</div>
+				</body>
+			</tt>
+		`,
+		);
+
+		expect(cues.length).toBe(2);
+		expect(cues[0].content).toBe("Hello");
+		expect(cues[1].content).toBe("World");
 	});
 
 	it("should read tts:origin and tts:extent from a region into getOrigin() and width", () => {

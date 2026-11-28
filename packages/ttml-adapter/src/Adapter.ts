@@ -98,14 +98,6 @@ function appendNodeAttributes<NodeType extends object>(
 	return node;
 }
 
-function markSubtreeIgnored(node: NodeWithRelationship<Token & NodeWithAttributes>): void {
-	appendNodeAttributes(node.content, NodeAttributes.IGNORED);
-
-	for (const child of node.children) {
-		markSubtreeIgnored(child);
-	}
-}
-
 // ******************* //
 // *** NODES SCOPE *** //
 // ******************* //
@@ -163,12 +155,13 @@ function isBlockClassElement(content: string): content is BLOCK_CLASS_ELEMENT[nu
 	return BLOCK_CLASS_ELEMENT.includes(content as BLOCK_CLASS_ELEMENT[number]);
 }
 
-const INLINE_CLASS_ELEMENT = ["span", "br"] as const;
-type INLINE_CLASS_ELEMENT = typeof INLINE_CLASS_ELEMENT;
+// For possible future purposes
+// const INLINE_CLASS_ELEMENT = ["span", "br"] as const;
+// type INLINE_CLASS_ELEMENT = typeof INLINE_CLASS_ELEMENT;
 
-function isInlineClassElement(content: string): content is INLINE_CLASS_ELEMENT[number] {
-	return INLINE_CLASS_ELEMENT.includes(content as INLINE_CLASS_ELEMENT[number]);
-}
+// function isInlineClassElement(content: string): content is INLINE_CLASS_ELEMENT[number] {
+// 	return INLINE_CLASS_ELEMENT.includes(content as INLINE_CLASS_ELEMENT[number]);
+// }
 
 // <br /> omitted on purpose, as it doesn't accept needed any property
 const CONTENT_MODULE_ELEMENTS = ["div", "p", "span", "body"] as const;
@@ -576,46 +569,6 @@ export default class TTMLAdapter extends BaseAdapter {
 									regionIDRef: token.attributes["region"],
 								}),
 							);
-
-							/**
-							 * If a span flows into a region, according to [associate region] procedure,
-							 * it should be associated with that region as well as its parent (which
-							 * wasn't marked so). So, the best thing we can to is to assign the region to all
-							 * the inline elements...
-							 */
-							if (isInlineClassElement(token.content)) {
-								let ancestorElement: NodeWithRelationship<Token & NodeWithScope> =
-									nodeTree.currentNode;
-
-								/**
-								 * ... but not to the parent, which may have other
-								 * valid span blocks, with a region assigned.
-								 *
-								 * ```
-								 * <p>
-								 *   <span>
-								 *     <span region="region1">...</span>
-								 *   </span>
-								 *   <span region="region2">
-								 *     ...
-								 *   </span>
-								 * </p>
-								 * ```
-								 *
-								 * When we are going to parse the paragraph, we'll therefore
-								 * omit those spans that do not flow in any region (pruning).
-								 */
-
-								while (ancestorElement.content.content !== "p") {
-									ancestorElement.content[nodeScopeSymbol].addContexts(
-										createTemporalActiveContext({
-											regionIDRef: token.attributes["region"],
-										}),
-									);
-
-									ancestorElement = ancestorElement.parent!;
-								}
-							}
 						}
 					}
 
@@ -761,36 +714,6 @@ export default class TTMLAdapter extends BaseAdapter {
 
 					const closingElement = nodeTree.pop()!;
 
-					/**
-					 * This is the completion of the equivalent of [associate region] procedure
-					 * described in ISD construction.
-					 *
-					 * When a span ends, if it has not been associated with any region, then
-					 * it and its children will become ignored and then filtered later, when
-					 * processing the paragraph.
-					 */
-					if (
-						isInlineClassElement(closingElement.content.content) &&
-						closingElement.content.content !== "br"
-					) {
-						if (
-							!inlineClassElementFlowsInAnyRegion(
-								closingElement.content,
-								closingElement.content[nodeScopeSymbol],
-							)
-						) {
-							errorContext.report(
-								new Error(
-									`Element '${closingElement.content.content}' is not flowing into any region. Ignored.`,
-								),
-								false,
-							);
-
-							markSubtreeIgnored(closingElement);
-							break;
-						}
-					}
-
 					for (let i = 0; i < closingElement.children.length; i++) {
 						const child = closingElement.children[i]!;
 
@@ -798,6 +721,11 @@ export default class TTMLAdapter extends BaseAdapter {
 							closingElement.children.splice(i, 1);
 							i--;
 						}
+					}
+
+					if (closingElement.content.content === "span" && !closingElement.children.length) {
+						appendNodeAttributes(closingElement.content, NodeAttributes.IGNORED);
+						break;
 					}
 
 					if (isLayoutElement(closingElement)) {
@@ -837,13 +765,19 @@ export default class TTMLAdapter extends BaseAdapter {
 						break;
 					}
 
-					if (closingElement.content.content === "p") {
+					if (shouldProduceCueForToken(closingElement)) {
 						const nodeForParsing = Object.create(closingElement, {
 							children: {
 								value: closingElement.children.filter((child) => !isNodeIgnored(child.content)),
 								enumerable: true,
 							},
 						});
+
+						if (!nodeForParsing.children.length) {
+							break;
+						}
+
+						appendNodeAttributes(closingElement.content, NodeAttributes.IGNORED);
 
 						const nextCues = parseCue(nodeForParsing);
 						cues = cues.concat(nextCues);
@@ -974,16 +908,6 @@ function flowingIntoRegionConflicts(targetRegionId: string, scope: Scope): boole
 	}
 
 	return temporalActiveContext.region.id !== targetRegionId;
-}
-
-function inlineClassElementFlowsInAnyRegion(token: Token, scope: Scope): boolean {
-	if (!isInlineClassElement(token.content)) {
-		return true;
-	}
-
-	const temporalActiveContext = readScopeTemporalActiveContext(scope);
-
-	return Boolean(temporalActiveContext?.region?.id || isDefaultRegionActive(scope));
 }
 
 function isInlineRegion(currentNode: NodeWithRelationship<Token>): boolean {
@@ -1405,4 +1329,34 @@ function getOutOfLineAnimationsIdsByIDREFS(
 	}
 
 	return Array.from(seenAnimationIDRefs);
+}
+/**
+ * When either a paragraph or a span flowing into a valid region
+ * are closing, they may be eligibe for producing a cue.
+ *
+ * A span with a valid region may have as sibling another span
+ * sibling flowing into a different region. This is according to
+ * the ISD (Intermediate Synchronic Document) construction step
+ * [construct intermediate document] and [associate region].
+ *
+ * @param token
+ * @returns
+ */
+function shouldProduceCueForToken(token: NodeWithRelationship<Token & NodeWithScope>) {
+	const { [nodeScopeSymbol]: scope, attributes, content } = token.content;
+
+	const isParagraphClosing = content === "p";
+
+	if (isDefaultRegionActive(scope) && isParagraphClosing) {
+		return true;
+	}
+
+	const closingElementRegion = attributes["region"];
+
+	const temporalActiveContext = readScopeTemporalActiveContext(scope);
+
+	const isElementOwnedRegionActive =
+		temporalActiveContext?.region && temporalActiveContext?.region?.id === closingElementRegion;
+
+	return isElementOwnedRegionActive || isParagraphClosing;
 }
