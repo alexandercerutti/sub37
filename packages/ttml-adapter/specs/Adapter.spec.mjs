@@ -3840,13 +3840,13 @@ describe("Style inheritance", () => {
 					</styling>
 					<layout>
 						<region xml:id="r1">
-							<style xml:id="s1" style="global" tts:fontSize="12px" />
+							<style style="global" tts:fontSize="12px" />
 						</region>
 					</layout>
 				</head>
 				<body>
 					<div region="r1">
-						<p begin="0s" end="1s" style="s1">Hello</p>
+						<p begin="0s" end="1s">Hello</p>
 					</div>
 				</body>
 			</tt>
@@ -3855,7 +3855,6 @@ describe("Style inheritance", () => {
 
 		const cue = cues.find((c) => c.content.trim() === "Hello");
 		const styles = getStyleEntity(cue)?.styles;
-		/* s1 defines fontSize; it inherits color from the global out-of-line style */
 		expect(styles?.["color"]).toBe("red");
 		expect(styles?.["font-size"]).toBe("12px");
 	});
