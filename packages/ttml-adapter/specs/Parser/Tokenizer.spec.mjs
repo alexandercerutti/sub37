@@ -10,7 +10,7 @@ describe("Tokenizer", () => {
 			const content = `
 			<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 			`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const result = tokenizer.nextToken();
 
 			expect(result).not.toBeNull();
@@ -32,7 +32,7 @@ describe("Tokenizer", () => {
 				<!ENTITY a "&#xA;">
 				<!ENTITY da "&#xD;&#xA;">
 			`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const result = tokenizer.nextToken();
 
 			expect(result).not.toBeNull();
@@ -51,7 +51,7 @@ describe("Tokenizer", () => {
 			const content = `
 				<![CDATA[<greeting>Hello, world!</greeting>]]> 
 			`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const result = tokenizer.nextToken();
 
 			expect(result).not.toBeNull();
@@ -70,7 +70,7 @@ describe("Tokenizer", () => {
 			const content = `
 				<!-- I'm just a useless comment. Don't you feel a bit like me? -->
 			`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const result = tokenizer.nextToken();
 
 			expect(result).not.toBeNull();
@@ -90,7 +90,7 @@ describe("Tokenizer", () => {
 					tts:textAlign="center"
 				/>
 			`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const result = tokenizer.nextToken();
 
 			expect(result).not.toBeNull();
@@ -124,7 +124,7 @@ describe("Tokenizer", () => {
 					(alarm beeping,<strong>Jane gasps</strong>)
 				</p>
 			`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 
 			/**
 			 * @type {Token[]}
@@ -203,7 +203,7 @@ describe("Tokenizer", () => {
 
 		it("should return a couple of tags with all of their attributes (no children)", () => {
 			const content = `<p begin="342010001t" xml:id="subtitle1"></p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const [startToken, endToken] = [tokenizer.nextToken(), tokenizer.nextToken()];
 
 			expect(startToken).not.toBeNull();
@@ -224,7 +224,7 @@ describe("Tokenizer", () => {
 
 		it("should accept a token with an attribute surrounded by spaces", () => {
 			const content = `<p begin = "342010001t" xml:id="subtitle1"></p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const startToken = tokenizer.nextToken();
 
 			expect(startToken).not.toBeNull();
@@ -239,7 +239,7 @@ describe("Tokenizer", () => {
 				"342010001t
 			"
 			xml:id="subtitle1"></p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const startToken = tokenizer.nextToken();
 
 			expect(startToken).not.toBeNull();
@@ -263,7 +263,7 @@ describe("Tokenizer", () => {
 				</tt>
 			`;
 
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 
 			let token;
 			let tokens = [];
@@ -281,7 +281,7 @@ describe("Tokenizer", () => {
 
 		it("should correctly parse an attribute whose value is a single character", () => {
 			const content = `<set repeatCount="2"/>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const result = tokenizer.nextToken();
 
 			expect(result).not.toBeNull();
@@ -291,7 +291,7 @@ describe("Tokenizer", () => {
 		});
 
 		it("should decode predefined named entities in text content", () => {
-			const tokenizer = new Tokenizer(`<p>Hello &amp; World</p>`);
+			const tokenizer = new Tokenizer(`<p>Hello &amp; World</p>`, (error) => {});
 			tokenizer.nextToken(); // <p>
 			const string = tokenizer.nextToken();
 
@@ -300,7 +300,7 @@ describe("Tokenizer", () => {
 		});
 
 		it("should decode multiple predefined named entities in the same text node", () => {
-			const tokenizer = new Tokenizer(`<p>&lt;strong&gt;</p>`);
+			const tokenizer = new Tokenizer(`<p>&lt;strong&gt;</p>`, (error) => {});
 			tokenizer.nextToken(); // <p>
 			const string = tokenizer.nextToken();
 
@@ -309,21 +309,21 @@ describe("Tokenizer", () => {
 		});
 
 		it("should decode predefined named entities in attribute values", () => {
-			const tokenizer = new Tokenizer(`<p xml:id="a&amp;b"/>`);
+			const tokenizer = new Tokenizer(`<p xml:id="a&amp;b"/>`, (error) => {});
 			const token = tokenizer.nextToken();
 
 			expect(token?.attributes["xml:id"]).toBe("a&b");
 		});
 
 		it("should decode numeric character references in attribute values", () => {
-			const tokenizer = new Tokenizer(`<p tts:color="&#x23;fff"/>`);
+			const tokenizer = new Tokenizer(`<p tts:color="&#x23;fff"/>`, (error) => {});
 			const token = tokenizer.nextToken();
 
 			expect(token?.attributes["tts:color"]).toBe("#fff");
 		});
 
 		it("should leave a non-terminated entity reference as literal text", () => {
-			const tokenizer = new Tokenizer(`<p>&amp</p>`);
+			const tokenizer = new Tokenizer(`<p>&amp</p>`, (error) => {});
 			tokenizer.nextToken(); // <p>
 			const string = tokenizer.nextToken();
 
@@ -332,7 +332,7 @@ describe("Tokenizer", () => {
 		});
 
 		it("should not crash on an out-of-range numeric character reference", () => {
-			const tokenizer = new Tokenizer(`<p>&#x200000;</p>`);
+			const tokenizer = new Tokenizer(`<p>&#x200000;</p>`, (error) => {});
 			tokenizer.nextToken(); // <p>
 			const string = tokenizer.nextToken();
 
@@ -350,7 +350,7 @@ describe("Tokenizer", () => {
 		 */
 		it("should tokenize a single-character text node", () => {
 			const content = `<p>A</p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 
 			const start = tokenizer.nextToken();
 			const string = tokenizer.nextToken();
@@ -366,7 +366,7 @@ describe("Tokenizer", () => {
 
 		it("should tokenize consecutive single-character siblings without contamination", () => {
 			const content = `<div><p>A</p><p>B</p><p>C</p></div>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 
 			/** @type {import("../../lib/Parser/Token.js").Token[]} */
 			const tokens = [];
@@ -385,7 +385,7 @@ describe("Tokenizer", () => {
 
 		it("should tokenize multi-character text followed immediately by a closing tag", () => {
 			const content = `<p>Hello</p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 
 			tokenizer.nextToken(); // <p>
 			const string = tokenizer.nextToken();
@@ -399,7 +399,7 @@ describe("Tokenizer", () => {
 
 		it("should not include tag markup in the string token content", () => {
 			const content = `<p>X</p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 
 			tokenizer.nextToken(); // <p>
 			const string = tokenizer.nextToken();
@@ -427,7 +427,7 @@ describe("Tokenizer", () => {
 		tts:color="white"
 	>Hello</span>
 </p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			/** @type {import("../../lib/Parser/Token.js").Token[]} */
 			const tokens = [];
 			let token;
@@ -470,7 +470,7 @@ describe("Tokenizer", () => {
 	<span>Hello </span>
 	<span> World</span>
 </p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			/** @type {import("../../lib/Parser/Token.js").Token[]} */
 			const tokens = [];
 			let token;
@@ -492,8 +492,12 @@ describe("Tokenizer", () => {
 	});
 
 	describe("xml:space", () => {
+		/**
+		 * @param {string} xml
+		 * @returns
+		 */
 		function tokenize(xml) {
-			const tokenizer = new Tokenizer(xml);
+			const tokenizer = new Tokenizer(xml, (error) => {});
 			/** @type {import("../../lib/Parser/Token.js").Token[]} */
 			const tokens = [];
 			let token;
@@ -572,7 +576,7 @@ describe("Tokenizer", () => {
 			 * @see https://www.w3.org/TR/xml-id/
 			 */
 			const content = `<p xml:id="ns:local" begin="0s"></p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const token = tokenizer.nextToken();
 
 			expect(token?.type).toBe(TokenType.START_TAG);
@@ -582,7 +586,7 @@ describe("Tokenizer", () => {
 
 		it("should accept a valid xml:id attribute value", () => {
 			const content = `<p xml:id="sub-1" begin="0s"></p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const token = tokenizer.nextToken();
 
 			expect(token?.type).toBe(TokenType.START_TAG);
@@ -592,7 +596,7 @@ describe("Tokenizer", () => {
 
 		it("should drop xml:id and still parse subsequent attributes", () => {
 			const content = `<p xml:id="bad:id" end="5s"></p>`;
-			const tokenizer = new Tokenizer(content);
+			const tokenizer = new Tokenizer(content, (error) => {});
 			const token = tokenizer.nextToken();
 
 			expect(token?.type).toBe(TokenType.START_TAG);
