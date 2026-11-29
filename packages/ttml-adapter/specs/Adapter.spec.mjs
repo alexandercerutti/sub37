@@ -1114,7 +1114,12 @@ describe("Regions", () => {
 				</head>
 				<body>
 					<div region="r1">
-						<p>Hello<span region="r1">World</span></p>
+						<p>
+							Hello
+							<span region="r1">
+								World
+							</span>
+						</p>
 					</div>
 				</body>
 			</tt>

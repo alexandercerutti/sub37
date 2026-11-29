@@ -1358,5 +1358,13 @@ function shouldProduceCueForToken(token: NodeWithRelationship<Token & NodeWithSc
 	const isElementOwnedRegionActive =
 		temporalActiveContext?.region && temporalActiveContext?.region?.id === closingElementRegion;
 
-	return isElementOwnedRegionActive || isParagraphClosing;
+	/**
+	 * An element repeating parent's region shouldn't produce cues on its
+	 * own because parent will already produce one or more on its own.
+	 */
+	const isSameRegionInherited = Boolean(
+		scope.parent && readScopeTemporalActiveContext(scope.parent)?.region,
+	);
+
+	return (isElementOwnedRegionActive && !isSameRegionInherited) || isParagraphClosing;
 }
