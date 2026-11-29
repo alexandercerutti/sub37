@@ -209,7 +209,7 @@ export default class TTMLAdapter extends BaseAdapter {
 		const nodeTree = new NodeTree<
 			Token & NodeWithAttributes & NodeWithScope & NodeWithDestinationMatch
 		>();
-		const tokenizer = new Tokenizer(rawContent);
+		const tokenizer = new Tokenizer(rawContent, onErrorReport);
 
 		let token: Token | null = null;
 		const rootVisitor = createVisitor(RepresentationTree);

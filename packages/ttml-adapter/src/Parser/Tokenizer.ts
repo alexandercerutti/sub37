@@ -268,6 +268,7 @@ enum TokenizerState {
 }
 
 export class Tokenizer {
+	private onParseError: (error: Error) => void;
 	private sourceWindow: ReturnType<typeof createTextSlidingWindow>;
 	private lastTagName: string = "";
 	private column = 0;
@@ -275,8 +276,9 @@ export class Tokenizer {
 	private offset = 0;
 	private xmlSpaceStack: ("default" | "preserve")[] = ["default"];
 
-	public constructor(rawContent: string) {
+	public constructor(rawContent: string, onParseError: (error: Error) => void) {
 		this.sourceWindow = createTextSlidingWindow(rawContent, 0);
+		this.onParseError = onParseError;
 	}
 
 	public static isWhitespace(character: string | undefined) {
@@ -362,7 +364,7 @@ export class Tokenizer {
 						const { nextChar } = this.sourceWindow;
 
 						if (!nextChar) {
-							console.warn("Unexpected end of content after '<!'");
+							this.onParseError(new Error("Unexpected end of content after '<!'"));
 							return null;
 						}
 
@@ -723,6 +725,14 @@ export class Tokenizer {
 					}
 
 					if (this.sourceWindow.peekAdvance(CLOSE_TAG_CHECKER)) {
+						if (currentAttributeValueDelimiter) {
+							this.onParseError(
+								new Error(
+									`Attribute "${currentAttributeName}" value is not properly closed with "${currentAttributeValueDelimiter}".`,
+								),
+							);
+						}
+
 						attributes[currentAttributeName] = result;
 
 						this.sourceWindow.advance();
@@ -762,8 +772,10 @@ export class Tokenizer {
 
 							if (currentAttributeName === "xml:id") {
 								if (fullAttributeValue.includes(":")) {
-									console.warn(
-										`The value "${fullAttributeValue}" of the "xml:id" attribute contains a colon, which is not allowed.`,
+									this.onParseError(
+										new Error(
+											`The value "${fullAttributeValue}" of the "xml:id" attribute contains a colon, which is not allowed.`,
+										),
 									);
 
 									result = "";
@@ -781,7 +793,7 @@ export class Tokenizer {
 							/**
 							 * No need to advance. We completed the attribute
 							 * but if the next character is a closing tag,
-							 * we are going to fuck ourselved. Instead, it
+							 * we are going to fuck ourselves. Instead, it
 							 * can be START_TAG_ANNOTATION to say what should
 							 * we do, as we could have as many whitespaces
 							 * as we want after quotes.
