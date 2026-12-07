@@ -8,7 +8,8 @@ import {
 	createTemporalActiveContext,
 	readScopeTemporalActiveContext,
 } from "./Scope/TemporalActiveContext.js";
-import { nodeScopeSymbol, type NodeWithScope } from "../Adapter.js";
+import type { NodeWithScope } from "./Tags/NodeAttributes.js";
+import { nodeScopeSymbol } from "./Tags/NodeAttributes.js";
 import type { Animation } from "./Scope/AnimationContainerContext.js";
 import { computeRegionGeometryStylesByScope, TTMLRegion } from "./Scope/RegionContainerContext.js";
 import { isStyleAttribute } from "./parseStyle.js";

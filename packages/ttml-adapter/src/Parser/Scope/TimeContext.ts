@@ -1,4 +1,4 @@
-import { nodeScopeSymbol } from "../../Adapter.js";
+import { nodeScopeSymbol } from "../Tags/NodeAttributes.js";
 import type { TimeDetails } from "../TimeBase/index.js";
 import { getTimeBaseProvider } from "../TimeBase/index.js";
 import { matchClockTimeExpression } from "../TimeExpressions/matchers/clockTime.js";

@@ -1,4 +1,4 @@
-import type { NodeWithScope } from "../../Adapter.js";
+import type { NodeWithScope } from "../Tags/NodeAttributes.js";
 import type { Context, ContextFactory, Scope } from "./Scope.js";
 import { onMergeSymbol } from "./Scope.js";
 import type { TimeDetails } from "../TimeBase/index.js";
