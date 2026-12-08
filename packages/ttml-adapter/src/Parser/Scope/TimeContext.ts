@@ -61,7 +61,10 @@ declare module "./Scope" {
 	}
 }
 
-export function createTimeContext(contextInput: TimeContextData = {}): ContextFactory<TimeContext> {
+export function createTimeContext(
+	_element: string,
+	contextInput: TimeContextData = {},
+): ContextFactory<TimeContext> {
 	return function (scope: Scope) {
 		/**
 		 * If there's any key in the input, we should always create

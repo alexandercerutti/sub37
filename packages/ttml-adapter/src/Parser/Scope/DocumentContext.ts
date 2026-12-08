@@ -1,4 +1,4 @@
-import type { NodeWithScope } from "../Tags/NodeAttributes.js";
+import type { NodeWithScope, NodeWithAttributes } from "../Tags/NodeAttributes.js";
 import type { Context, ContextFactory, Scope } from "./Scope.js";
 import { onMergeSymbol } from "./Scope.js";
 import type { TimeDetails } from "../TimeBase/index.js";
@@ -22,7 +22,7 @@ export interface DocumentAttributes extends TimeDetails {
 
 interface DocumentContext extends Context<DocumentContext, Record<string, string>> {
 	attributes: DocumentAttributes;
-	get currentNode(): NodeWithRelationship<Token & NodeWithScope>;
+	get currentNode(): NodeWithRelationship<Token & NodeWithScope & NodeWithAttributes>;
 }
 
 declare module "./Scope" {
@@ -42,7 +42,7 @@ declare module "./Scope" {
  */
 
 export function createDocumentContext(
-	nodeTree: NodeTree<Token & NodeWithScope>,
+	nodeTree: NodeTree<Token & NodeWithScope & NodeWithAttributes>,
 	rawAttributes: Record<string, string>,
 ): ContextFactory<DocumentContext> {
 	return function (scope: Scope) {
@@ -62,7 +62,7 @@ export function createDocumentContext(
 				throw new DuplicateDocumentContextError();
 			},
 			attributes,
-			get currentNode(): NodeWithRelationship<Token & NodeWithScope> {
+			get currentNode(): NodeWithRelationship<Token & NodeWithScope & NodeWithAttributes> {
 				return nodeTree.currentNode;
 			},
 		};

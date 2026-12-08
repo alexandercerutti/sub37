@@ -383,7 +383,7 @@ function getCueTemporalIntervalSegments(scope: Scope): TemporalIntervalWithEntit
 		const regionScope = createScope(
 			//
 			scope,
-			createTimeContext(region.timingAttributes),
+			createTimeContext("p", region.timingAttributes),
 		);
 
 		const regionTimeContext = isolateContext(readScopeTimeContext(regionScope))!;
@@ -405,7 +405,7 @@ function getCueTemporalIntervalSegments(scope: Scope): TemporalIntervalWithEntit
 			const animationScope = createScope(
 				//
 				scope,
-				createTimeContext(animation.timingAttributes),
+				createTimeContext(animation.sourceElement, animation.timingAttributes),
 			);
 
 			const animationTimeContext = isolateContext(readScopeTimeContext(animationScope))!;

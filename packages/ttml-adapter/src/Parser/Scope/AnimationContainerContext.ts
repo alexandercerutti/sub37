@@ -39,6 +39,7 @@ export interface BaseAnimation {
 }
 
 export type Animation = (DiscreteAnimation | LinearAnimation | PacedAnimation | SplineAnimation) & {
+	sourceElement: "animate" | "set";
 	apply(element: string): Record<string, string[]>;
 };
 
@@ -263,9 +264,20 @@ function createAnimation(
 		return undefined;
 	}
 
+	type CachedAnimation = Animation & {
+		cachedStylesByElement: Map<string, Record<string, string[]>>;
+	};
+
+	type AnimationPropertyDescriptorMap = {
+		[K in keyof CachedAnimation]?: TypedPropertyDescriptor<CachedAnimation[K]>;
+	};
+
 	const animationWithStyles: Animation = Object.create(animation, {
 		cachedStylesByElement: {
-			value: new Map<string, Record<string, string>>(),
+			value: new Map<string, Record<string, string[]>>(),
+		},
+		sourceElement: {
+			value: sourceElement,
 		},
 		apply: {
 			value(element: string): Record<string, string[]> {
@@ -278,7 +290,7 @@ function createAnimation(
 				return styles;
 			},
 		},
-	});
+	} satisfies AnimationPropertyDescriptorMap & ThisType<CachedAnimation>);
 
 	return animationWithStyles;
 }

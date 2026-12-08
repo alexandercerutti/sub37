@@ -312,7 +312,7 @@ function createTTMLRegion(
 			//
 			animations,
 		),
-		createTimeContext(regionTimingAttributes),
+		createTimeContext("region", regionTimingAttributes),
 		createTemporalActiveContext({
 			stylesIDRefs: styleIds,
 			animationsIDRefs: animationIds,

@@ -217,7 +217,7 @@ export default class TTMLAdapter extends BaseAdapter {
 
 					const localScope = createScope(
 						treeScope,
-						createTimeContext({
+						createTimeContext("span", {
 							timeContainer: undefined,
 						}),
 					);
@@ -261,7 +261,7 @@ export default class TTMLAdapter extends BaseAdapter {
 					if (token.content === "tt") {
 						rootScope.addContexts(
 							createDocumentContext(nodeTree, token.attributes || {}),
-							createTimeContext({
+							createTimeContext(token.content, {
 								// Default data. Will result in an infinite duration.
 								begin: "0s",
 							}),
@@ -430,7 +430,7 @@ export default class TTMLAdapter extends BaseAdapter {
 					 */
 					if (destinationMatch.matchesAttribute("begin")) {
 						contextsList.push(
-							createTimeContext({
+							createTimeContext(token.content, {
 								begin: token.attributes["begin"],
 								end: token.attributes["end"],
 								dur: token.attributes["dur"],

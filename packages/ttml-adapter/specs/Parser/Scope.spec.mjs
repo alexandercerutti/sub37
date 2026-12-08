@@ -16,7 +16,7 @@ import {
 	readScopeDocumentContext,
 } from "../../lib/Parser/Scope/DocumentContext.js";
 import { NodeTree } from "../../lib/Parser/Tags/NodeTree.js";
-import { nodeScopeSymbol } from "../../lib/Adapter.js";
+import { nodeScopeSymbol } from "../../lib/Parser/Tags/NodeAttributes.js";
 
 /**
  * @typedef {import("../../lib/Parser/Scope/Scope.js").Context<ContentType>} Context<ContentType>
@@ -174,7 +174,7 @@ describe("Scope and contexts", () => {
 				const scope = createScope(
 					undefined,
 					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
-					createTimeContext({
+					createTimeContext("span", {
 						end: "10s",
 						dur: "20s",
 					}),
@@ -207,14 +207,14 @@ describe("Scope and contexts", () => {
 				const scope1 = createScope(
 					undefined,
 					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
-					createTimeContext({
+					createTimeContext("p", {
 						end: "20s",
 					}),
 				);
 
 				const scope2 = createScope(
 					scope1,
-					createTimeContext({
+					createTimeContext("span", {
 						dur: "15s",
 					}),
 				);
@@ -246,7 +246,7 @@ describe("Scope and contexts", () => {
 				const scope1 = createScope(
 					undefined,
 					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
-					createTimeContext({
+					createTimeContext("p", {
 						begin: "5s",
 						end: "20s",
 					}),
@@ -254,7 +254,7 @@ describe("Scope and contexts", () => {
 
 				const scope2 = createScope(
 					scope1,
-					createTimeContext({
+					createTimeContext("span", {
 						dur: "16s",
 					}),
 				);
@@ -286,7 +286,7 @@ describe("Scope and contexts", () => {
 				const scope = createScope(
 					undefined,
 					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
-					createTimeContext({
+					createTimeContext("div", {
 						timeContainer: "par",
 					}),
 				);
@@ -302,7 +302,7 @@ describe("Scope and contexts", () => {
 				const seqContainerScope = createScope(
 					undefined,
 					createDocumentContext(nodeTree, { "xml:lang": "" }),
-					createTimeContext({ timeContainer: "seq" }),
+					createTimeContext("p", { timeContainer: "seq" }),
 				);
 
 				/*
@@ -313,7 +313,10 @@ describe("Scope and contexts", () => {
 				 */
 				nodeTree.push({ [nodeScopeSymbol]: seqContainerScope });
 
-				const childScope = createScope(seqContainerScope, createTimeContext({ begin: "0s" }));
+				const childScope = createScope(
+					seqContainerScope,
+					createTimeContext("span", { begin: "0s" }),
+				);
 
 				expect(readScopeTimeContext(childScope).endTime).toBe(0);
 			});
@@ -345,7 +348,7 @@ describe("Scope and contexts", () => {
 				const scope = createScope(
 					undefined,
 					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
-					createTimeContext({
+					createTimeContext("p", {
 						begin: " 1s ",
 						end: " 00:00:02.000 ",
 					}),
@@ -357,7 +360,7 @@ describe("Scope and contexts", () => {
 				const durScope = createScope(
 					undefined,
 					createDocumentContext(new NodeTree(), { "xml:lang": "" }),
-					createTimeContext({
+					createTimeContext("p", {
 						begin: " 1s ",
 						dur: " 3s ",
 					}),
