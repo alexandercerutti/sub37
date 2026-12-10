@@ -4011,6 +4011,28 @@ describe("Time container", () => {
 			/* par: Second is NOT offset by First */
 			expect(cues[1]).toMatchObject({ startTime: 0, endTime: 2000 });
 		});
+
+		it("offsets a child's begin and end by the begin of its par parent", () => {
+			/**
+			 * TTML2 §I.2: "if parallel [...] referenceBegin is the media time that
+			 * corresponds to the beginning of the nearest ancestor time container"
+			 */
+			const cues = cuesWithContent(
+				parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="" ttp:timeBase="media">
+						<body>
+							<div begin="10s">
+								<p begin="2s" end="4s">Child</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data,
+			);
+			expect(cues[0]).toMatchObject({ startTime: 12000, endTime: 14000 });
+		});
 	});
 });
 // #endregion

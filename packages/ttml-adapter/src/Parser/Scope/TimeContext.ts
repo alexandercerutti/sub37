@@ -1,4 +1,4 @@
-import { nodeScopeSymbol } from "../Tags/NodeAttributes.js";
+import { isNodeIgnored, nodeScopeSymbol } from "../Tags/NodeAttributes.js";
 import type { TimeDetails } from "../TimeBase/index.js";
 import { getTimeBaseProvider } from "../TimeBase/index.js";
 import { matchClockTimeExpression } from "../TimeExpressions/matchers/clockTime.js";
@@ -62,7 +62,7 @@ declare module "./Scope" {
 }
 
 export function createTimeContext(
-	_element: string,
+	element: string,
 	contextInput: TimeContextData = {},
 ): ContextFactory<TimeContext> {
 	return function (scope: Scope) {
@@ -111,7 +111,7 @@ export function createTimeContext(
 				let end: number | undefined;
 				let dur: number | undefined;
 
-				const referenceBegin = this.timeContainer === "seq" ? getReferenceBeginFromScope(scope) : 0;
+				const referenceBegin = getReferenceBeginFromScope(scope, this.timeContainer, element);
 
 				try {
 					begin = parseTimeString(contextInput.begin, documentAttributes, referenceBegin);
@@ -299,6 +299,13 @@ function isTimeContainerStardardString(
 }
 
 /**
+ * Block.class, Inline.class and Regions, which are the elements
+ * that can appear on their own
+ */
+const TIMED_ELEMENTS = new Set(["div", "p", "span", "region"]);
+const TIMED_ELEMENTS_ANIMATIONS = new Set(["animate", "set"]);
+
+/**
  * §12.3.1
  *
  * "[...] where referenceBegin is determined according to whether the nearest ancestor time container
@@ -311,17 +318,51 @@ function isTimeContainerStardardString(
  *
  * @see https://w3c.github.io/ttml2/#semantics-timing-attribute-begin
  */
-function getReferenceBeginFromScope(scope: Scope): number {
+
+function getReferenceBeginFromScope(
+	scope: Scope,
+	timeContainer: "par" | "seq",
+	sourceElement: string,
+): number {
 	const { currentNode } = readScopeDocumentContext(scope)!;
+
+	/**
+	 * May not have siblings or what if it is the root element.
+	 */
+	if (!currentNode) {
+		return 0;
+	}
+
+	const isSourceElementTimedElement = TIMED_ELEMENTS.has(sourceElement);
+	const isSourceElementAnimation = TIMED_ELEMENTS_ANIMATIONS.has(sourceElement);
 
 	/*
 	 * At onAttachedSymbol time, nodeTree.push has not been called yet —
-	 * so currentNode IS the seq container, not the element being processed.
+	 * so currentNode IS the container, not the element being processed.
 	 * Its children are the already-pushed prior siblings.
 	 */
-	const previousSibling = currentNode.children[currentNode.children.length - 1];
 
-	if (!previousSibling) {
+	const previousSibling = currentNode.children
+		.filter((node) => !isNodeIgnored(node.content))
+		.findLast((node) => {
+			return (
+				/**
+				 * Given the possible order of elements in a TTML document, if the owner of this
+				 * time context is a content element or a region, its parent (currentNode) must
+				 * be either a region, a content element or an animate / set element.
+				 *
+				 * Otherwise, it must either have no siblings or have an animation sibling.
+				 *
+				 * Content elements and animations are timed on separate sequences. Although not
+				 * specified in the TTML2 standard, it doesn't make sense to use a set or an animate
+				 * element as sibling of a content element.
+				 */
+				(isSourceElementTimedElement && TIMED_ELEMENTS.has(node.content.content)) ||
+				(isSourceElementAnimation && TIMED_ELEMENTS_ANIMATIONS.has(node.content.content))
+			);
+		});
+
+	if (timeContainer === "par" || !previousSibling) {
 		/**
 		 * §I.2.2
 		 * > if sequential and no prior sibling timed element exists, then

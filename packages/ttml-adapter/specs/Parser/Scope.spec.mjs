@@ -17,6 +17,7 @@ import {
 } from "../../lib/Parser/Scope/DocumentContext.js";
 import { NodeTree } from "../../lib/Parser/Tags/NodeTree.js";
 import { nodeScopeSymbol } from "../../lib/Parser/Tags/NodeAttributes.js";
+import { TokenType } from "../../lib/Parser/Token.js";
 
 /**
  * @typedef {import("../../lib/Parser/Scope/Scope.js").Context<ContentType>} Context<ContentType>
@@ -340,6 +341,248 @@ describe("Scope and contexts", () => {
 				`,
 				).data;
 				expect(cues.length).toBe(0);
+			});
+		});
+
+		describe("prior sibling timed element in a seq container (§I.2.2)", () => {
+			/**
+			 * Mirrors the adapter: a child's TimeContext is attached while its
+			 * container is the current node, so the container's children are
+			 * the prior siblings of the child.
+			 */
+			function createSeqContainer() {
+				const nodeTree = new NodeTree();
+
+				const scope = createScope(
+					undefined,
+					createDocumentContext(nodeTree, {
+						"xml:lang": "",
+					}),
+					createTimeContext("p", {
+						timeContainer: "seq",
+					}),
+				);
+
+				nodeTree.push({
+					[nodeScopeSymbol]: scope,
+				});
+
+				return {
+					nodeTree,
+					scope,
+				};
+			}
+
+			/**
+			 * Elements that don't accept a `begin` attribute (like `<br>`)
+			 * get no TimeContext and share the scope of their container.
+			 */
+			function appendElement(container, element, timingAttributes) {
+				const scope = timingAttributes
+					? createScope(container.scope, createTimeContext(element, timingAttributes))
+					: container.scope;
+
+				container.nodeTree.track({
+					type: TokenType.START_TAG,
+					content: element,
+					[nodeScopeSymbol]: scope,
+				});
+			}
+
+			/**
+			 * Text nodes are anonymous spans with a TimeContext of their own.
+			 */
+			function appendText(container, text) {
+				const scope = createScope(
+					container.scope,
+					createTimeContext("span", {
+						timeContainer: undefined,
+					}),
+				);
+
+				container.nodeTree.track({
+					type: TokenType.STRING,
+					content: text,
+					[nodeScopeSymbol]: scope,
+				});
+			}
+
+			describe("a content element starts at the active end of the prior content sibling", () => {
+				it("unit", () => {
+					/*
+					 * <p timeContainer="seq">
+					 * 	<span dur="2s" />
+					 * 	<span dur="1s" />   ← the element being timed
+					 * </p>
+					 */
+					const container = createSeqContainer();
+
+					appendElement(container, "span", {
+						dur: "2s",
+					});
+
+					const scope = createScope(
+						container.scope,
+						createTimeContext("span", {
+							dur: "1s",
+						}),
+					);
+
+					const timeContext = readScopeTimeContext(scope);
+
+					expect(timeContext.startTime).toBe(2000);
+					expect(timeContext.endTime).toBe(3000);
+				});
+			});
+
+			describe("a content element skips a prior <set> sibling", () => {
+				it("unit", () => {
+					/**
+					 * This is the equivalent structure being created but the span is
+					 * not being added to test that when the span is being added the
+					 * computed begin time of the span is correct.
+					 *
+					 * <p timeContainer="seq">
+					 * 	<set dur="1s" />
+					 * 	<span dur="2s" />   ← the element being timed
+					 * </p>
+					 */
+					const container = createSeqContainer();
+
+					appendElement(container, "set", {
+						dur: "1s",
+					});
+
+					const scope = createScope(
+						container.scope,
+						createTimeContext("span", {
+							dur: "2s",
+						}),
+					);
+
+					const timeContext = readScopeTimeContext(scope);
+
+					expect(timeContext.startTime).toBe(0);
+					expect(timeContext.endTime).toBe(2000);
+				});
+			});
+
+			describe("a content element skips a prior <animate> sibling", () => {
+				it("unit", () => {
+					/*
+					 * <p timeContainer="seq">
+					 * 	<animate dur="1s" />
+					 * 	<span dur="2s" />   ← the element being timed
+					 * </p>
+					 */
+					const container = createSeqContainer();
+
+					appendElement(container, "animate", {
+						dur: "1s",
+					});
+
+					const scope = createScope(
+						container.scope,
+						createTimeContext("span", {
+							dur: "2s",
+						}),
+					);
+
+					const timeContext = readScopeTimeContext(scope);
+
+					expect(timeContext.startTime).toBe(0);
+					expect(timeContext.endTime).toBe(2000);
+				});
+			});
+
+			describe("an animation starts at the active end of the prior animation sibling", () => {
+				it("unit", () => {
+					/*
+					 * <p timeContainer="seq">
+					 * 	<set dur="1s" />
+					 * 	<set dur="1s" />   ← the element being timed
+					 * </p>
+					 */
+					const container = createSeqContainer();
+
+					appendElement(container, "set", {
+						dur: "1s",
+					});
+
+					const scope = createScope(
+						container.scope,
+						createTimeContext("set", {
+							dur: "1s",
+						}),
+					);
+
+					const timeContext = readScopeTimeContext(scope);
+
+					expect(timeContext.startTime).toBe(1000);
+					expect(timeContext.endTime).toBe(2000);
+				});
+			});
+
+			describe("a content element skips a prior <br> sibling", () => {
+				it("unit", () => {
+					/*
+					 * <p timeContainer="seq">
+					 * 	<span dur="2s" />
+					 * 	<br />
+					 * 	<span dur="1s" />   ← the element being timed
+					 * </p>
+					 */
+					const container = createSeqContainer();
+
+					appendElement(container, "span", {
+						dur: "2s",
+					});
+
+					appendElement(container, "br");
+
+					const scope = createScope(
+						container.scope,
+						createTimeContext("span", {
+							dur: "1s",
+						}),
+					);
+
+					const timeContext = readScopeTimeContext(scope);
+
+					expect(timeContext.startTime).toBe(2000);
+					expect(timeContext.endTime).toBe(3000);
+				});
+			});
+
+			describe("a content element skips a prior anonymous span sibling", () => {
+				it("unit", () => {
+					/*
+					 * <p timeContainer="seq">
+					 * 	<span dur="2s" />
+					 * 	Hello
+					 * 	<span dur="1s" />   ← the element being timed
+					 * </p>
+					 */
+					const container = createSeqContainer();
+
+					appendElement(container, "span", {
+						dur: "2s",
+					});
+
+					appendText(container, "Hello");
+
+					const scope = createScope(
+						container.scope,
+						createTimeContext("span", {
+							dur: "1s",
+						}),
+					);
+
+					const timeContext = readScopeTimeContext(scope);
+
+					expect(timeContext.startTime).toBe(2000);
+					expect(timeContext.endTime).toBe(3000);
+				});
 			});
 		});
 
