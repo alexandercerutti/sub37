@@ -1,6 +1,4 @@
 import { describe, it, expect, jest } from "@jest/globals";
-import TTMLAdapter from "../../lib/Adapter.js";
-import { parseResult } from "../helpers/parseResult.mjs";
 import { createScope, onMergeSymbol } from "../../lib/Parser/Scope/Scope.js";
 import { createTimeContext, readScopeTimeContext } from "../../lib/Parser/Scope/TimeContext.js";
 import {
@@ -183,24 +181,6 @@ describe("Scope and contexts", () => {
 
 				expect(readScopeTimeContext(scope).endTime).toBe(10000);
 			});
-
-			it("integration", () => {
-				const cues = parseResult(
-					new TTMLAdapter(),
-					`
-					<tt xml:lang="">
-						<body>
-							<div>
-								<p>
-									<span end="10s" dur="20s">text</span>
-								</p>
-							</div>
-						</body>
-					</tt>
-				`,
-				).data;
-				expect(cues[0].endTime).toBe(10000);
-			});
 		});
 
 		describe("endTime is the minimum of end and dur (across scopes)", () => {
@@ -221,24 +201,6 @@ describe("Scope and contexts", () => {
 				);
 
 				expect(readScopeTimeContext(scope2).endTime).toBe(15000);
-			});
-
-			it("integration", () => {
-				const cues = parseResult(
-					new TTMLAdapter(),
-					`
-					<tt xml:lang="">
-						<body>
-							<div>
-								<p end="20s">
-									<span dur="15s">text</span>
-								</p>
-							</div>
-						</body>
-					</tt>
-				`,
-				).data;
-				expect(cues[0].endTime).toBe(15000);
 			});
 		});
 
@@ -261,24 +223,6 @@ describe("Scope and contexts", () => {
 				);
 
 				expect(readScopeTimeContext(scope2).endTime).toBe(20000);
-			});
-
-			it("integration", () => {
-				const cues = parseResult(
-					new TTMLAdapter(),
-					`
-					<tt xml:lang="">
-						<body>
-							<div>
-								<p begin="5s" end="20s">
-									<span dur="16s">text</span>
-								</p>
-							</div>
-						</body>
-					</tt>
-				`,
-				).data;
-				expect(cues[0].endTime).toBe(20000);
 			});
 		});
 
@@ -320,27 +264,6 @@ describe("Scope and contexts", () => {
 				);
 
 				expect(readScopeTimeContext(childScope).endTime).toBe(0);
-			});
-
-			it("integration", () => {
-				/*
-				 * Text must be a direct child of the seq <p>, not wrapped in a <span>.
-				 * A child <span> gets its own TimeContext with state.timeContainer=undefined,
-				 * so its anonymous text reads "par" from the span's state — not "seq" from <p>.
-				 */
-				const cues = parseResult(
-					new TTMLAdapter(),
-					`
-					<tt xml:lang="">
-						<body>
-							<div>
-								<p timeContainer="seq">text</p>
-							</div>
-						</body>
-					</tt>
-				`,
-				).data;
-				expect(cues.length).toBe(0);
 			});
 		});
 
@@ -610,24 +533,6 @@ describe("Scope and contexts", () => {
 				);
 
 				expect(readScopeTimeContext(durScope).endTime).toBe(4000);
-			});
-
-			it("integration", () => {
-				const cues = parseResult(
-					new TTMLAdapter(),
-					`
-					<tt xml:lang="">
-						<body>
-							<div>
-								<p begin=" 1s " end=" 00:00:02.000 ">text</p>
-								<p begin=" 3s " dur=" 2s ">text</p>
-							</div>
-						</body>
-					</tt>
-				`,
-				).data;
-				expect(cues[0]).toMatchObject({ startTime: 1000, endTime: 2000 });
-				expect(cues[1]).toMatchObject({ startTime: 3000, endTime: 5000 });
 			});
 		});
 	});

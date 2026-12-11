@@ -272,6 +272,101 @@ describe("Cues", () => {
 				expect(cues[1]).toMatchObject({ startTime: 3000, endTime: 5000 });
 			});
 		});
+
+		describe("begin, end and dur attributes", () => {
+			it("endTime is the minimum of end and dur (same element)", () => {
+				const cues = parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="">
+						<body>
+							<div>
+								<p>
+									<span end="10s" dur="20s">text</span>
+								</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data;
+				expect(cues[0].endTime).toBe(10000);
+			});
+
+			it("endTime is the minimum of end and dur (across scopes)", () => {
+				const cues = parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="">
+						<body>
+							<div>
+								<p end="20s">
+									<span dur="15s">text</span>
+								</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data;
+				expect(cues[0].endTime).toBe(15000);
+			});
+
+			it("endTime respects begin offset when comparing dur vs end", () => {
+				const cues = parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="">
+						<body>
+							<div>
+								<p begin="5s" end="20s">
+									<span dur="16s">text</span>
+								</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data;
+				expect(cues[0].endTime).toBe(20000);
+			});
+
+			it("endTime is 0 when neither dur nor end are specified in a seq container", () => {
+				/*
+				 * Text must be a direct child of the seq <p>, not wrapped in a <span>.
+				 * A child <span> gets its own TimeContext with state.timeContainer=undefined,
+				 * so its anonymous text reads "par" from the span's state — not "seq" from <p>.
+				 */
+				const cues = parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="">
+						<body>
+							<div>
+								<p timeContainer="seq">text</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data;
+				expect(cues.length).toBe(0);
+			});
+
+			it("time values with surrounding whitespace are parsed", () => {
+				const cues = parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="">
+						<body>
+							<div>
+								<p begin=" 1s " end=" 00:00:02.000 ">text</p>
+								<p begin=" 3s " dur=" 2s ">text</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data;
+				expect(cues[0]).toMatchObject({ startTime: 1000, endTime: 2000 });
+				expect(cues[1]).toMatchObject({ startTime: 3000, endTime: 5000 });
+			});
+		});
 	});
 
 	describe("Regions", () => {
