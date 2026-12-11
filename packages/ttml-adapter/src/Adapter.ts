@@ -47,6 +47,7 @@ import {
 	createNodeWithAttributes,
 	createNodeWithDestinationMatch,
 	createNodeWithScope,
+	isNodeConsumed,
 	isNodeIgnored,
 	isNodeMatched,
 	isNodeOwningScope,
@@ -628,7 +629,7 @@ export default class TTMLAdapter extends BaseAdapter {
 					for (let i = 0; i < closingElement.children.length; i++) {
 						const child = closingElement.children[i]!;
 
-						if (isNodeIgnored(child.content)) {
+						if (isNodeIgnored(child.content) || isNodeConsumed(child.content)) {
 							closingElement.children.splice(i, 1);
 							i--;
 						}
@@ -679,7 +680,9 @@ export default class TTMLAdapter extends BaseAdapter {
 					if (shouldProduceCueForToken(closingElement)) {
 						const nodeForParsing = Object.create(closingElement, {
 							children: {
-								value: closingElement.children.filter((child) => !isNodeIgnored(child.content)),
+								value: closingElement.children.filter(
+									(child) => !isNodeIgnored(child.content) && !isNodeConsumed(child.content),
+								),
 								enumerable: true,
 							},
 						});
@@ -688,7 +691,7 @@ export default class TTMLAdapter extends BaseAdapter {
 							break;
 						}
 
-						appendNodeAttributes(closingElement.content, NodeAttributes.IGNORED);
+						appendNodeAttributes(closingElement.content, NodeAttributes.CONSUMED);
 
 						const nextCues = parseCue(nodeForParsing);
 						cues = cues.concat(nextCues);

@@ -16,6 +16,7 @@ export enum NodeAttributes {
 	NO_ATTRS /************/ = 0b000,
 	IGNORED /*************/ = 0b001,
 	NO_SCOPE_CREATION /***/ = 0b010,
+	CONSUMED /************/ = 0b100,
 }
 
 export interface NodeWithAttributes {
@@ -26,6 +27,13 @@ export function isNodeIgnored(
 	node: NodeWithAttributes,
 ): node is NodeAttributes & { [nodeAttributesSymbol]: NodeAttributes.IGNORED } {
 	return Boolean(node[nodeAttributesSymbol] & NodeAttributes.IGNORED);
+}
+
+/**
+ * Consumed nodes have already been used to generate CUEs.
+ */
+export function isNodeConsumed(node: NodeWithAttributes): boolean {
+	return Boolean(node[nodeAttributesSymbol] & NodeAttributes.CONSUMED);
 }
 
 /**
