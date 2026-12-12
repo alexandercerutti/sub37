@@ -587,10 +587,10 @@ export default class TTMLAdapter extends BaseAdapter {
 						} else {
 							treeScope = createScope(
 								treeScope,
+								createAnimationContainerContext([animation]),
 								createTemporalActiveContext({
 									animationsIDRefs: [animation.attributes["xml:id"]!],
 								}),
-								createAnimationContainerContext([animation]),
 							);
 						}
 
