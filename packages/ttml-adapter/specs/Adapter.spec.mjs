@@ -4172,6 +4172,40 @@ describe("Time container", () => {
 			});
 		});
 
+		it("skips inline animations when looking for the prior sibling of a content element", () => {
+			const cues = cuesWithContent(
+				parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="" ttp:timeBase="media">
+						<body>
+							<div>
+								<p timeContainer="seq">
+									<set dur="1s" tts:color="red" />
+									<span dur="2s">A</span>
+									<span dur="1s">B</span>
+								</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data,
+			);
+
+			const cueA = cues.find((cue) => cue.content.trim() === "A");
+			const cueB = cues.find((cue) => cue.content.trim() === "B");
+
+			expect(cueA).toMatchObject({
+				startTime: 0,
+				endTime: 2000,
+			});
+			expect(cueB).toMatchObject({
+				startTime: 2000,
+				endTime: 3000,
+			});
+		});
+
+
 		it("keeps the time slot of a content element that flows into no region", () => {
 			/*
 			 * TTML2 §11.3.1.3: timing is resolved on the whole document
