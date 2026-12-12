@@ -4083,6 +4083,162 @@ describe("Time container", () => {
 			expect(cues[0]).toMatchObject({ startTime: 1000, endTime: 4000 });
 			expect(cues[1]).toMatchObject({ startTime: 5000, endTime: 7000 });
 		});
+
+		it("skips a <br> when looking for the prior sibling of a content element", () => {
+			const cues = cuesWithContent(
+				parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="" ttp:timeBase="media">
+						<body>
+							<div>
+								<p timeContainer="seq">
+									<span dur="2s">A</span>
+									<br />
+									<span dur="1s">B</span>
+								</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data,
+			);
+
+			expect(cues.find((cue) => cue.content.trim() === "A")).toMatchObject({
+				startTime: 0,
+				endTime: 2000,
+			});
+			expect(cues.find((cue) => cue.content.trim() === "B")).toMatchObject({
+				startTime: 2000,
+				endTime: 3000,
+			});
+		});
+
+		it("skips an anonymous span when looking for the prior sibling of a content element", () => {
+			const cues = cuesWithContent(
+				parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="" ttp:timeBase="media">
+						<body>
+							<div>
+								<p timeContainer="seq">
+									<span dur="2s">A</span>
+									Hello
+									<span dur="1s">B</span>
+								</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data,
+			);
+
+			expect(cues.find((cue) => cue.content.trim() === "A")).toMatchObject({
+				startTime: 0,
+				endTime: 2000,
+			});
+			expect(cues.find((cue) => cue.content.trim() === "B")).toMatchObject({
+				startTime: 2000,
+				endTime: 3000,
+			});
+		});
+
+		it("skips <metadata> and starts the first content element at the begin of the container", () => {
+			const cues = cuesWithContent(
+				parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="" ttp:timeBase="media">
+						<body>
+							<div timeContainer="seq" begin="10s">
+								<metadata />
+								<p dur="2s">First</p>
+								<p begin="1s" dur="1s">Second</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data,
+			);
+
+			expect(cues.find((cue) => cue.content.trim() === "First")).toMatchObject({
+				startTime: 10000,
+				endTime: 12000,
+			});
+			expect(cues.find((cue) => cue.content.trim() === "Second")).toMatchObject({
+				startTime: 13000,
+				endTime: 14000,
+			});
+		});
+
+		it("keeps the time slot of a content element that flows into no region", () => {
+			/*
+			 * TTML2 §11.3.1.3: timing is resolved on the whole document
+			 * before elements are pruned by region association.
+			 */
+			const cues = cuesWithContent(
+				parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="" ttp:timeBase="media">
+						<head>
+							<layout>
+								<region xml:id="r1" />
+							</layout>
+						</head>
+						<body>
+							<div timeContainer="seq">
+								<p region="r1" dur="2s">First</p>
+								<p dur="3s">Hidden</p>
+								<p region="r1" dur="1s">Third</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data,
+			);
+
+			expect(cues.find((cue) => cue.content.trim() === "Hidden")).toBeUndefined();
+			expect(cues.find((cue) => cue.content.trim() === "First")).toMatchObject({
+				startTime: 0,
+				endTime: 2000,
+			});
+			expect(cues.find((cue) => cue.content.trim() === "Third")).toMatchObject({
+				startTime: 5000,
+				endTime: 6000,
+			});
+		});
+
+		it("skips an ignored element when looking for the prior sibling of a content element", () => {
+			const cues = cuesWithContent(
+				parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="" ttp:timeBase="media">
+						<body>
+							<div>
+								<p timeContainer="seq">
+									<span dur="2s">A</span>
+									<p dur="5s">Invalid</p>
+									<span dur="1s">B</span>
+								</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data,
+			);
+
+			expect(cues.find((cue) => cue.content.trim() === "A")).toMatchObject({
+				startTime: 0,
+				endTime: 2000,
+			});
+			expect(cues.find((cue) => cue.content.trim() === "B")).toMatchObject({
+				startTime: 2000,
+				endTime: 3000,
+			});
+		});
 	});
 
 	describe("parallel (par)", () => {
