@@ -126,32 +126,28 @@ export function createScope(parent: Scope | undefined, ...contexts: ContextFacto
 					continue;
 				}
 
-				if (contextsMap.has(context.identifier)) {
-					contextsMap.get(context.identifier)![onMergeSymbol]?.(context);
+				/**
+				 * A scope automatically inherits all the contexts from the parents.
+				 * Therefore, adding new ones has no view of if a context is owned or
+				 * inherted. The risk here is merging with a context that inherited,
+				 * changing existing contexts.
+				 */
+
+				const currentContextOfType = contextsMap.get(context.identifier);
+				const parentContextOfType = parent?.getContextByIdentifier(context.identifier);
+				const isContextInherited =
+					Boolean(parentContextOfType) && currentContextOfType === parentContextOfType;
+
+				if (currentContextOfType && !isContextInherited) {
+					currentContextOfType[onMergeSymbol]?.(context);
 					continue;
 				}
 
 				contextsMap.set(context.identifier, context);
 
-				if (!parent) {
-					if (typeof context[onAttachedSymbol] === "function") {
-						context[onAttachedSymbol]();
-					}
-
-					continue;
+				if (parentContextOfType) {
+					context.parent = parentContextOfType;
 				}
-
-				const parentContext = parent.getContextByIdentifier(context.identifier);
-
-				if (!parentContext) {
-					if (typeof context[onAttachedSymbol] === "function") {
-						context[onAttachedSymbol]();
-					}
-
-					continue;
-				}
-
-				context.parent = parentContext;
 
 				if (typeof context[onAttachedSymbol] === "function") {
 					context[onAttachedSymbol]();

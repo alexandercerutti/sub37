@@ -161,6 +161,49 @@ describe("Scope and contexts", () => {
 				scope2.getContextByIdentifier(mockedContextSymbol).content,
 			).toEqual(["e", "f", "g", "h", "j", "k", "l", "m"]);
 		});
+
+		it("should not merge added contexts into the ones inherited from the parent", () => {
+			const mockedContextSymbol = Symbol("mockedContextSymbol");
+			const mockedContext = (contents) => {
+				return (_scope) => {
+					return {
+						parent: undefined,
+						identifier: mockedContextSymbol,
+						get content() {
+							return contents;
+						},
+						get args() {
+							return [];
+						},
+
+						/**
+						 *
+						 * @param {MockedContextExtension<string[]>} incomingContext
+						 */
+
+						[onMergeSymbol](incomingContext) {
+							// @ts-ignore
+							contents.push(...incomingContext.content);
+						},
+					};
+				};
+			};
+
+			const parentScope = createScope(undefined, mockedContext(["a", "b"]));
+			const scope = createScope(parentScope);
+
+			scope.addContexts(mockedContext(["c", "d"]));
+			scope.addContexts(mockedContext(["e", "f"]));
+
+			const parentContext = parentScope.getContextByIdentifier(mockedContextSymbol);
+			const ownContext = scope.getContextByIdentifier(mockedContextSymbol);
+
+			// @ts-ignore
+			expect(parentContext.content).toEqual(["a", "b"]);
+			// @ts-ignore
+			expect(ownContext.content).toEqual(["c", "d", "e", "f"]);
+			expect(ownContext.parent).toBe(parentContext);
+		});
 	});
 
 	describe("TimeContext", () => {
