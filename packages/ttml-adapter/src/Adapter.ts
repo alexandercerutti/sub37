@@ -1099,7 +1099,7 @@ function isAnimationElement(currentNode: NodeWithRelationship<Token>): boolean {
 }
 
 function extractOutOfLineAnimations(
-	currentNode: NodeWithRelationship<Token>,
+	currentNode: NodeWithRelationship<Token & NodeWithScope>,
 	scope: Scope,
 ): AnimationContainerContextState[] {
 	const { children } = currentNode;
@@ -1131,7 +1131,7 @@ function extractOutOfLineAnimations(
 		const animationId = tokenContent.attributes["xml:id"];
 
 		animations.push(
-			getInlineAnimationFromToken(animationId, tokenContent, currentNode.content.content),
+			getAnimationElementFromToken(tokenContent, animationId, currentNode.content.content),
 		);
 	}
 
@@ -1145,12 +1145,12 @@ function getInlineAnimationFromOpeningTag(
 
 	const animationId = getInlineAnimationId(content, parent?.content);
 
-	return getInlineAnimationFromToken(animationId, content, parent?.content.content ?? "");
+	return getAnimationElementFromToken(content, animationId, parent?.content.content ?? "");
 }
 
-function getInlineAnimationFromToken(
-	animationId: string,
+function getAnimationElementFromToken(
 	token: AnimateOrSetToken,
+	animationId: string,
 	ownerElement: string,
 ): AnimationContainerContextState {
 	const tokenAttributes = token.attributes;
