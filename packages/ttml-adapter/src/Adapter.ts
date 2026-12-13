@@ -1068,17 +1068,18 @@ function getOutOfLineStylesByIDREFS(
 // ********************************************** //
 // region animation extraction
 
-type AnimateOrSetToken = Token & { content: "animate" | "set" };
+type AnimateOrSetToken = NodeWithRelationship<Token & { content: "animate" | "set" }>;
 
-export function isAnimateOrSetElement(currentNode: Token): currentNode is AnimateOrSetToken {
-	return currentNode.content === "animate" || currentNode.content === "set";
+export function isAnimateOrSetElement<T extends NodeWithRelationship<Token>>(
+	currentNode: T,
+): currentNode is T & AnimateOrSetToken {
+	return currentNode.content.content === "animate" || currentNode.content.content === "set";
 }
 
 function isInlineAnimation(
 	currentNode: NodeWithRelationship<Token & NodeWithDestinationMatch>,
-): currentNode is NodeWithRelationship<AnimateOrSetToken & NodeWithDestinationMatch> {
-	const { content, parent } = currentNode;
-	const parentNode = parent!.content;
+): currentNode is typeof currentNode & AnimateOrSetToken {
+	const parentNode = currentNode.parent!.content;
 
 	if (isLayoutClassElement(parentNode.content)) {
 		/**
@@ -1091,7 +1092,7 @@ function isInlineAnimation(
 	const isParentAllowedToContainInlineAnimation =
 		parentNode[nodeMatchSymbol]?.matchesAttribute("animate") || false;
 
-	return isParentAllowedToContainInlineAnimation && isAnimateOrSetElement(content);
+	return isParentAllowedToContainInlineAnimation && isAnimateOrSetElement(currentNode);
 }
 
 function isAnimationElement(currentNode: NodeWithRelationship<Token>): boolean {
@@ -1110,10 +1111,12 @@ function extractOutOfLineAnimations(
 
 	const animations: AnimationContainerContextState[] = [];
 
-	for (const { content: tokenContent } of children) {
-		if (!isAnimateOrSetElement(tokenContent)) {
+	for (const node of children) {
+		if (!isAnimateOrSetElement(node)) {
 			continue;
 		}
+
+		const tokenContent = node.content;
 
 		if (!isUniquelyAnnotatedNode(tokenContent.attributes)) {
 			const errorContext = readScopeErrorContext(scope)!;
@@ -1130,22 +1133,20 @@ function extractOutOfLineAnimations(
 
 		const animationId = tokenContent.attributes["xml:id"];
 
-		animations.push(
-			getAnimationElementFromToken(tokenContent, animationId, currentNode.content.content),
-		);
+		animations.push(getAnimationElementFromToken(node, animationId, currentNode.content.content));
 	}
 
 	return animations;
 }
 
 function getInlineAnimationFromOpeningTag(
-	openingTag: NodeWithRelationship<AnimateOrSetToken>,
+	openingTag: NodeWithRelationship<Token & NodeWithDestinationMatch> & AnimateOrSetToken,
 ): AnimationContainerContextState {
 	const { content, parent } = openingTag;
 
 	const animationId = getInlineAnimationId(content, parent?.content);
 
-	return getAnimationElementFromToken(content, animationId, parent?.content.content ?? "");
+	return getAnimationElementFromToken(openingTag, animationId, parent?.content.content ?? "");
 }
 
 function getAnimationElementFromToken(
@@ -1153,17 +1154,17 @@ function getAnimationElementFromToken(
 	animationId: string,
 	ownerElement: string,
 ): AnimationContainerContextState {
-	const tokenAttributes = token.attributes;
+	const tokenAttributes = token.content.attributes;
 
 	return {
-		element: token.content,
+		element: token.content.content,
 		ownerElement,
 		attributes: Object.create(tokenAttributes, {
 			"xml:id": {
 				value: animationId,
 			},
 		}),
-		calcMode: token.content === "set" ? "discrete" : tokenAttributes["calcMode"],
+		calcMode: token.content.content === "set" ? "discrete" : tokenAttributes["calcMode"],
 	};
 }
 
