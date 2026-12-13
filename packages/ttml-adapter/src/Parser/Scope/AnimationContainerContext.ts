@@ -76,10 +76,10 @@ declare module "./Scope" {
 }
 
 export function createAnimationContainerContext(
-	contextState: AnimationContainerContextState[],
+	animationElements: AnimationContainerContextState[],
 ): ContextFactory<AnimationContainerContext> {
 	return function (scope: Scope) {
-		if (!contextState.length) {
+		if (!animationElements.length) {
 			return null;
 		}
 
@@ -91,10 +91,12 @@ export function createAnimationContainerContext(
 			parent: undefined,
 			identifier: animationContextSymbol,
 			get args() {
-				return contextState;
+				return animationElements;
 			},
 			[onAttachedSymbol](): void {
-				for (const { calcMode = "linear", attributes, element, ownerElement } of contextState) {
+				for (const animationElement of animationElements) {
+					const { calcMode = "linear", attributes, element, ownerElement } = animationElement;
+
 					try {
 						/**
 						 * Both sets and animate will get assigned a synthetic "xml:id" on parse,
