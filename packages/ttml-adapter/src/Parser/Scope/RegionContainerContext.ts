@@ -243,23 +243,24 @@ function extractNestedAnimationsChildren(
 
 	const animations: AnimationContainerContextState[] = [];
 
-	for (const { content: tokenContent } of regionChildren) {
-		if (!isAnimateOrSetElement(tokenContent)) {
+	for (const children of regionChildren) {
+		if (!isAnimateOrSetElement(children)) {
 			continue;
 		}
 
 		const animationId =
-			tokenContent.attributes["xml:id"] || generateSyntheticId("region-animation");
+			children.content.attributes["xml:id"] || generateSyntheticId("region-animation");
 
 		animations.push({
 			ownerElement: "region",
-			element: tokenContent.content,
-			attributes: Object.create(tokenContent.attributes, {
+			element: children.content.content,
+			attributes: Object.create(children.content.attributes, {
 				"xml:id": {
 					value: animationId,
 				},
 			}),
-			calcMode: tokenContent.content === "set" ? "discrete" : tokenContent.attributes["calcMode"],
+			calcMode:
+				children.content.content === "set" ? "discrete" : children.content.attributes["calcMode"],
 		});
 	}
 
