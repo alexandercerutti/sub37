@@ -571,28 +571,13 @@ export default class TTMLAdapter extends BaseAdapter {
 
 					if (isInlineAnimation(nodeTree.currentNode)) {
 						const animation = getInlineAnimationFromOpeningTag(nodeTree.currentNode);
-						const temporalActiveContext = readScopeTemporalActiveContext(treeScope!);
 
-						/**
-						 * There may be multiple inline animations inside the same element.
-						 * If any have been already added, let's merge the contexts.
-						 */
-						if (temporalActiveContext) {
-							treeScope!.addContexts(
-								createAnimationContainerContext([animation]),
-								createTemporalActiveContext({
-									animationsIDRefs: [animation.attributes["xml:id"]!],
-								}),
-							);
-						} else {
-							treeScope = createScope(
-								treeScope,
-								createAnimationContainerContext([animation]),
-								createTemporalActiveContext({
-									animationsIDRefs: [animation.attributes["xml:id"]!],
-								}),
-							);
-						}
+						treeScope!.addContexts(
+							createAnimationContainerContext([animation]),
+							createTemporalActiveContext({
+								animationsIDRefs: [animation.attributes["xml:id"]!],
+							}),
+						);
 
 						nodeTree.pop();
 						break;
