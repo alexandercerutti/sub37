@@ -3583,6 +3583,40 @@ describe("Animations", () => {
 		});
 	});
 
+	describe("Inline animations", () => {
+		it("should offset an inline animation begin by the begin of its parent", () => {
+			const { data: cues } = parseResult(
+				new TTMLAdapter(),
+				`
+				<tt xml:lang="en" xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">
+					<body>
+						<div>
+							<p begin="3s" dur="5s">
+								<set begin="1s" dur="1s" tts:color="red"/>
+								Text
+							</p>
+						</div>
+					</body>
+				</tt>
+			`,
+			);
+
+			expect(
+				cues.map((cue) => [
+					cue.startTime,
+					cue.endTime,
+					cue.entities
+						.filter(Entities.isAnimationEntity)
+						.map((animation) => [animation.styles.color[0], animation.delay, animation.duration]),
+				]),
+			).toEqual([
+				[3000, 4000, []],
+				[4000, 5000, [["red", 0, 1000]]],
+				[5000, 8000, []],
+			]);
+		});
+	});
+
 	describe("Out-of-line animations (<animation> container)", () => {
 		it("should attach a continuous animation entity from a <head><animation><animate> reference", () => {
 			const { data: cues } = parseResult(
@@ -3607,7 +3641,9 @@ describe("Animations", () => {
 			);
 
 			expect(cues.length).toBeGreaterThan(0);
+
 			const entity = cues[0]?.entities?.find(Entities.isAnimationEntity);
+
 			expect(entity).toBeDefined();
 			expect(entity.kind).toBe("discrete");
 			expect(entity.styles["color"]).toBeDefined();
@@ -4192,17 +4228,20 @@ describe("Time container", () => {
 				).data,
 			);
 
-			const cueA = cues.find((cue) => cue.content.trim() === "A");
-			const cueB = cues.find((cue) => cue.content.trim() === "B");
-
-			expect(cueA).toMatchObject({
-				startTime: 0,
-				endTime: 2000,
-			});
-			expect(cueB).toMatchObject({
-				startTime: 2000,
-				endTime: 3000,
-			});
+			expect(
+				cues.map((cue) => [
+					cue.content.trim(),
+					cue.startTime,
+					cue.endTime,
+					cue.entities
+						.filter(Entities.isAnimationEntity)
+						.map((animation) => [animation.styles.color[0], animation.delay, animation.duration]),
+				]),
+			).toEqual([
+				["A", 0, 1000, [["red", 0, 1000]]],
+				["A", 1000, 2000, []],
+				["B", 2000, 3000, []],
+			]);
 		});
 
 		it("starts each inline animation at the active end of the previous animation", () => {

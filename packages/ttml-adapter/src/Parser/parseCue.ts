@@ -413,26 +413,7 @@ function getCueTemporalIntervalSegments(scope: Scope): TemporalIntervalWithEntit
 				continue;
 			}
 
-			/**
-			 * Inline animation timing (begin/dur/end) is relative to the parent time container.
-			 * `cueTimeContext.startTime` is the parent's absolute document start time.
-			 * We must offset by it to obtain absolute document times.
-			 *
-			 * Example:
-			 * ```xml
-			 * <p begin="3s" dur="5s">
-			 * 	<set begin="1s" />
-			 * 	...
-			 * ```
-			 *
-			 * |            -----               |  Time                                    |
-			 * |--------------------------------|------------------------------------------|
-			 * | animationTimeContext.startTime |  1000ms (relative)                       |
-			 * | cueTimeContext.startTime       |  3000ms (absolute parent start)          |
-			 * | absolute animation start       |  4000ms                                  |
-			 * | CSS delay relative to cue      | +1000ms  (appears 1s into the paragraph) |
-			 */
-			const absoluteAnimStart = cueTimeContext.startTime + animationTimeContext.startTime;
+			const animationStart = animationTimeContext.startTime;
 
 			/**
 			 * If the <set> has no dur/end, it runs until the parent time container ends
@@ -447,26 +428,27 @@ function getCueTemporalIntervalSegments(scope: Scope): TemporalIntervalWithEntit
 			 *
 			 * @see https://w3c.github.io/ttml2/#semantics-timing
 			 */
-			const relativeEnd = animationTimeContext.endTime;
 
-			const absoluteAnimEnd = Number.isFinite(relativeEnd)
-				? cueTimeContext.startTime + relativeEnd
+			const parentBasedAnimationEnd = animationTimeContext.endTime;
+
+			const animationEnd = Number.isFinite(parentBasedAnimationEnd)
+				? parentBasedAnimationEnd
 				: cueTimeContext.endTime;
 
 			const resolvedAnimation: ResolvedAnimation = Object.create(animation, {
 				duration: {
-					value: absoluteAnimEnd - absoluteAnimStart,
+					value: animationEnd - animationStart,
 					enumerable: true,
 				},
 				startTime: {
-					value: absoluteAnimStart,
+					value: animationStart,
 					enumerable: true,
 				},
 			});
 
 			associatedTimeIntervals.push([
-				absoluteAnimStart,
-				absoluteAnimEnd,
+				animationStart,
+				animationEnd,
 				ActiveTemporalEntities.ANIMATION,
 				resolvedAnimation,
 			]);
