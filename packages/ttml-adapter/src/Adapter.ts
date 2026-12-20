@@ -1053,7 +1053,9 @@ function getOutOfLineStylesByIDREFS(
 // ********************************************** //
 // region animation extraction
 
-type AnimateOrSetToken = NodeWithRelationship<Token & { content: "animate" | "set" }>;
+type AnimateOrSetToken = NodeWithRelationship<
+	Token & NodeWithScope & { content: "animate" | "set" }
+>;
 
 export function isAnimateOrSetElement<T extends NodeWithRelationship<Token>>(
 	currentNode: T,
@@ -1149,6 +1151,7 @@ function getAnimationElementFromToken(
 				value: animationId,
 			},
 		}),
+		scope: token.content[nodeScopeSymbol],
 		calcMode: token.content.content === "set" ? "discrete" : tokenAttributes["calcMode"],
 	};
 }

@@ -235,7 +235,7 @@ function validateOutOfLineStyleIDREFS(idrefs: string | undefined, scope: Scope):
 // region nested animations
 
 function extractNestedAnimationsChildren(
-	regionChildren: NodeWithRelationship<Token>[],
+	regionChildren: NodeWithRelationship<Token & NodeWithScope>[],
 ): AnimationContainerContextState[] {
 	if (!regionChildren.length) {
 		return [];
@@ -259,6 +259,7 @@ function extractNestedAnimationsChildren(
 					value: animationId,
 				},
 			}),
+			scope: children.content[nodeScopeSymbol],
 			calcMode:
 				children.content.content === "set" ? "discrete" : children.content.attributes["calcMode"],
 		});

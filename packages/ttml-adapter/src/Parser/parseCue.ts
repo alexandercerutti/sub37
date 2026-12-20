@@ -16,6 +16,7 @@ import { isStyleAttribute } from "./parseStyle.js";
 import type { SupportedTTMLAttributes } from "./parseStyle.js";
 import { createStyleContainerContext } from "./Scope/StyleContainerContext.js";
 import type { StyleContainerContextState } from "./Scope/StyleContainerContext.js";
+import { readScopeErrorContext } from "./Scope/ErrorContext.js";
 
 export function parseCue(node: NodeWithRelationship<Token & NodeWithScope>): CueNode[] {
 	if (!node.children.length) {
@@ -370,6 +371,7 @@ type TemporalIntervalWithEntities = [
  * animations are.
  */
 function getCueTemporalIntervalSegments(scope: Scope): TemporalIntervalWithEntities[] {
+	const errorContext = readScopeErrorContext(scope)!;
 	const cueTimeContext = readScopeTimeContext(scope)!;
 	const tac = readScopeTemporalActiveContext(scope);
 	const region = tac?.region;
@@ -398,17 +400,18 @@ function getCueTemporalIntervalSegments(scope: Scope): TemporalIntervalWithEntit
 
 	if (animations.length) {
 		for (const animation of animations) {
-			if (!animation.timingAttributes) {
+			const animationTimeContext = readScopeTimeContext(animation.scope);
+
+			if (!animationTimeContext) {
+				errorContext.report(
+					new Error(
+						`Animation '${animation.id}' was produced but it has unknown timing properties. Ignored.`,
+					),
+					false,
+				);
+
 				continue;
 			}
-
-			const animationScope = createScope(
-				//
-				scope,
-				createTimeContext(animation.sourceElement, animation.timingAttributes),
-			);
-
-			const animationTimeContext = isolateContext(readScopeTimeContext(animationScope))!;
 
 			/**
 			 * Inline animation timing (begin/dur/end) is relative to the parent time container.

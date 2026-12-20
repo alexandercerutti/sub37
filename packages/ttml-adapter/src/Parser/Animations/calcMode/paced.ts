@@ -1,6 +1,6 @@
 import type { BaseAnimation } from "../../Scope/AnimationContainerContext.js";
 import type { Spline } from "../keySplines/index.js";
-import { assertKeySplinesMissing, extractTimingAttributes, getFill, getRepeatCount } from "./factory.js";
+import { assertKeySplinesMissing, getFill, getRepeatCount } from "./factory.js";
 import { KeyTimesPacedNotAllowedError } from "../keyTimes/KeyTimesNotAllowedError.js";
 
 /**
@@ -12,11 +12,12 @@ export interface PacedAnimation extends BaseAnimation {
 	keySplines: Spline[];
 }
 
-export function createPacedAnimation(animationId: string, attributes: Record<string, string>): PacedAnimation {
+export function createPacedAnimation(
+	animationId: string,
+	attributes: Record<string, string>,
+): PacedAnimation {
 	assertKeySplinesMissing(attributes);
 	assertKeyTimesMissing(attributes);
-
-	const timingAttributes = extractTimingAttributes(attributes);
 
 	return {
 		id: animationId,
@@ -30,7 +31,6 @@ export function createPacedAnimation(animationId: string, attributes: Record<str
 
 		repeatCount: getRepeatCount(attributes["repeatCount"]),
 		fill: getFill(attributes["fill"]),
-		timingAttributes,
 		get keySplines() {
 			return this.keyTimes.map(() => [0, 0, 1, 1]) as Spline[];
 		},
@@ -40,7 +40,7 @@ export function createPacedAnimation(animationId: string, attributes: Record<str
 function assertKeyTimesMissing(
 	attributes: Record<string, string>,
 ): asserts attributes is Record<string, string> & { keyTimes?: never } {
-	if ('keyTimes' in attributes) {
+	if ("keyTimes" in attributes) {
 		throw new KeyTimesPacedNotAllowedError();
 	}
 }

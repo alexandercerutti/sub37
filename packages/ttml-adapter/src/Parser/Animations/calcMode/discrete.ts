@@ -1,4 +1,4 @@
-import { assertKeySplinesMissing, extractTimingAttributes, getFill, getRepeatCount } from "./factory.js";
+import { assertKeySplinesMissing, getFill, getRepeatCount } from "./factory.js";
 import type { BaseAnimation } from "../../Scope/AnimationContainerContext.js";
 import { getKeyTimes } from "../keyTimes/index.js";
 
@@ -18,15 +18,12 @@ export function createDiscreteAnimation(
 	attributes: Record<string, string>,
 ): DiscreteAnimation {
 	assertKeySplinesMissing(attributes);
-	const timingAttributes = extractTimingAttributes(attributes);
-
 	return {
 		id: animationId,
 		calcMode: "discrete",
 		keyTimes: getKeyTimes(attributes["keyTimes"]),
 		repeatCount: getRepeatCount(attributes["repeatCount"]),
 		fill: getFill(attributes["fill"]),
-		timingAttributes,
 		keySplines: [],
 	};
 }

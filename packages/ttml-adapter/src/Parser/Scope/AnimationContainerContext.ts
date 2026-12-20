@@ -30,16 +30,12 @@ export interface BaseAnimation {
 	fill: "freeze" | "remove";
 	repeatCount: number;
 	calcMode: string;
-	timingAttributes: {
-		begin?: string;
-		end?: string;
-		dur?: string;
-	};
 	keyTimes: number[];
 }
 
 export type Animation = (DiscreteAnimation | LinearAnimation | PacedAnimation | SplineAnimation) & {
 	sourceElement: "animate" | "set";
+	scope: Scope;
 	apply(element: string): Record<string, string[]>;
 };
 
@@ -59,6 +55,11 @@ export interface AnimationContainerContextState {
 	ownerElement: string;
 
 	attributes: Record<string, string>;
+
+	/**
+	 * Animation element / token scope
+	 */
+	scope: Scope;
 }
 
 interface AnimationContainerContext extends Context<
@@ -95,7 +96,13 @@ export function createAnimationContainerContext(
 			},
 			[onAttachedSymbol](): void {
 				for (const animationElement of animationElements) {
-					const { calcMode = "linear", attributes, element, ownerElement } = animationElement;
+					const {
+						calcMode = "linear",
+						attributes,
+						element,
+						ownerElement,
+						scope,
+					} = animationElement;
 
 					try {
 						/**
@@ -142,7 +149,7 @@ export function createAnimationContainerContext(
 			[onMergeSymbol](incomingContext: AnimationContainerContext): void {
 				const { args } = incomingContext;
 
-				for (const { calcMode = "linear", attributes, element, ownerElement } of args) {
+				for (const { calcMode = "linear", attributes, element, ownerElement, scope } of args) {
 					try {
 						/**
 						 * Both sets and animate will get assigned a synthetic "xml:id" on parse,
@@ -275,6 +282,9 @@ function createAnimation(
 	};
 
 	const animationWithStyles: Animation = Object.create(animation, {
+		scope: {
+			value: scope,
+		},
 		cachedStylesByElement: {
 			value: new Map<string, Record<string, string[]>>(),
 		},

@@ -4205,6 +4205,42 @@ describe("Time container", () => {
 			});
 		});
 
+		it("starts each inline animation at the active end of the previous animation", () => {
+			const cues = cuesWithContent(
+				parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="" ttp:timeBase="media">
+						<body>
+							<div>
+								<p timeContainer="seq">
+									<set dur="1s" tts:color="red" />
+									<set dur="1s" tts:color="blue" />
+									<span dur="3s">A</span>
+								</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data,
+			);
+
+			const cuesA = cues.filter((cue) => cue.content.trim() === "A");
+
+			expect(
+				cuesA.map((cue) => [
+					cue.startTime,
+					cue.endTime,
+					cue.entities
+						.filter(Entities.isAnimationEntity)
+						.map((animation) => [animation.styles.color[0], animation.delay, animation.duration]),
+				]),
+			).toEqual([
+				[0, 1000, [["red", 0, 1000]]],
+				[1000, 2000, [["blue", 0, 1000]]],
+				[2000, 3000, []],
+			]);
+		});
 
 		it("keeps the time slot of a content element that flows into no region", () => {
 			/*

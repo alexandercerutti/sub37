@@ -1,5 +1,4 @@
 import type { BaseAnimation } from "../../Scope/AnimationContainerContext.js";
-import type { TimeContextData } from "../../Scope/TimeContext.js";
 import type { UniquelyAnnotatedNode } from "../../namespaces/xml/id.js";
 import { KeySplinesNotAllowedError } from "../keySplines/KeySplinesNotAllowedError.js";
 import { createDiscreteAnimation } from "./discrete.js";
@@ -51,16 +50,6 @@ export function assertKeySplinesMissing(
 	if ("keySplines" in attributes) {
 		throw new KeySplinesNotAllowedError();
 	}
-}
-
-export function extractTimingAttributes(
-	attributes: Record<string, string>,
-): Omit<TimeContextData, "timeContainer"> {
-	return {
-		begin: attributes["begin"],
-		dur: attributes["dur"],
-		end: attributes["end"],
-	};
 }
 
 /**
