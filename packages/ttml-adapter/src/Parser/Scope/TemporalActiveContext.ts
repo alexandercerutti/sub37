@@ -258,6 +258,16 @@ function extractActiveAnimationsByIdRefs(
 			continue;
 		}
 
+		if (recognizedAnimation.type === "factory") {
+			onMissingAnimation(
+				new Error(
+					`Animation with id '${idref}' is of type 'factory' and cannot be used directly in temporal active context. Ignored. This is an internal error. Please report it with the track.`,
+				),
+			);
+
+			continue;
+		}
+
 		animations.push(recognizedAnimation);
 	}
 

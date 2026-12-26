@@ -1,6 +1,5 @@
 import type { Context, ContextFactory, Scope } from "./Scope.js";
 import { onAttachedSymbol, onMergeSymbol } from "./Scope.js";
-import type { UniquelyAnnotatedNode } from "../namespaces/xml/id.js";
 import { isUniquelyAnnotatedNode } from "../namespaces/xml/id.js";
 import {
 	isInheritableStyle,
@@ -16,8 +15,7 @@ import type { DiscreteAnimation } from "../Animations/calcMode/discrete.js";
 import type { LinearAnimation } from "../Animations/calcMode/linear.js";
 import type { PacedAnimation } from "../Animations/calcMode/paced.js";
 import type { SplineAnimation } from "../Animations/calcMode/spline.js";
-import type { CalcModeFactory } from "../Animations/calcMode/factory.js";
-import { getAnimationFactoryByCalcMode } from "../Animations/calcMode/factory.js";
+import { getCalcModeFactory } from "../Animations/calcMode/factory.js";
 import type { DerivedValue } from "../structure/grammar.js";
 import {
 	assertKeyTimesEndIsOne,
@@ -25,49 +23,48 @@ import {
 } from "../Animations/keyTimes/index.js";
 import { readScopeErrorContext } from "./ErrorContext.js";
 
-export interface BaseAnimation {
+/**
+ * An AnimationFactory defines an animation that hasn't been used yet
+ * and for which an instance can be created.
+ */
+export interface AnimationFactory {
+	type: "factory";
 	id: string;
+	sourceElement: "animate" | "set";
+	tokenAttributes: Record<string, string>;
+	get calcMode(): "discrete" | "linear" | "paced" | "spline";
+
+	/**
+	 * @param scope Scope created for the animation instance, based on its tokenAttributes.
+	 * @param ownerElement Each inline animation is assigned to a specific element. When the parent element (assignee element)
+	 * is a region, we have to determine whether its styles can be forwarded to elements that flowed inside it by inheritance.
+	 * Not all of the styles can.
+	 */
+	createInstance(scope: Scope, ownerElement: string): Animation | undefined;
+}
+
+export interface BaseAnimation {
 	fill: "freeze" | "remove";
 	repeatCount: number;
 	calcMode: string;
 	keyTimes: number[];
 }
 
-export type Animation = (DiscreteAnimation | LinearAnimation | PacedAnimation | SplineAnimation) & {
-	sourceElement: "animate" | "set";
-	scope: Scope;
-	apply(element: string): Record<string, string[]>;
-};
+export type Animation = Omit<AnimationFactory, "type"> &
+	(DiscreteAnimation | LinearAnimation | PacedAnimation | SplineAnimation) & {
+		type: "instance";
+		scope: Scope;
+		apply(element: string): Record<string, string[]>;
+	};
 
 const animationContextSymbol = Symbol("animations");
 
-export interface AnimationContainerContextState {
-	element: "set" | "animate";
-	calcMode: string | undefined;
-
-	/**
-	 * Each inline animation is assigned to a specific element.
-	 * When the parent element (assignee element) is a region,
-	 * we have to determine whether its styles can be forwarded
-	 * to elements that flowed inside it by inheritance. Not all
-	 * of the styles can.
-	 */
-	ownerElement: string;
-
-	attributes: Record<string, string>;
-
-	/**
-	 * Animation element / token scope
-	 */
-	scope: Scope;
-}
-
 interface AnimationContainerContext extends Context<
 	AnimationContainerContext,
-	AnimationContainerContextState[]
+	(Animation | AnimationFactory)[]
 > {
-	get animations(): Animation[];
-	getAnimationById(id: string | undefined): Animation | undefined;
+	get animations(): (Animation | AnimationFactory)[];
+	getAnimationById(id: string | undefined): (Animation | AnimationFactory) | undefined;
 }
 
 declare module "./Scope" {
@@ -76,8 +73,20 @@ declare module "./Scope" {
 	}
 }
 
+/**
+ * An AnimationContainerContext accepts both animation instances and animation factories.
+ * The purpose is to let root context to handle factories by id, that will be shadowed
+ * by instances when used.
+ *
+ * This is especially valid for out-of-line animations, as inline animations do not really
+ * need to be shadowed as they are local.
+ *
+ * @param animationElements
+ * @returns
+ */
+
 export function createAnimationContainerContext(
-	animationElements: AnimationContainerContextState[],
+	animationElements: (Animation | AnimationFactory)[],
 ): ContextFactory<AnimationContainerContext> {
 	return function (scope: Scope) {
 		if (!animationElements.length) {
@@ -86,7 +95,7 @@ export function createAnimationContainerContext(
 
 		const errorContext = readScopeErrorContext(scope)!;
 
-		const animationsIDREFSStorage = new Map<string, Animation>();
+		const animationsIDREFSStorage = new Map<string, Animation | AnimationFactory>();
 
 		return {
 			parent: undefined,
@@ -96,110 +105,95 @@ export function createAnimationContainerContext(
 			},
 			[onAttachedSymbol](): void {
 				for (const animationElement of animationElements) {
-					const {
-						calcMode = "linear",
-						attributes,
-						element,
-						ownerElement,
-						scope,
-					} = animationElement;
-
-					try {
-						/**
-						 * Both sets and animate will get assigned a synthetic "xml:id" on parse,
-						 * so this might be a dead branch
-						 */
-						if (!isUniquelyAnnotatedNode(attributes)) {
-							errorContext.report(
-								new Error("Animation with unknown 'xml:id' attribute, got ignored."),
-								false,
-							);
-							continue;
-						}
-
-						if (animationsIDREFSStorage.has(attributes["xml:id"])) {
-							errorContext.report(
-								new Error(
-									`Animation with duplicate 'xml:id' attribute (${attributes["xml:id"]}), got ignored.`,
-								),
-								false,
-							);
-							continue;
-						}
-
-						const calcModeFactory = getAnimationFactoryByCalcMode(calcMode);
-						const animation = createAnimation(
-							calcModeFactory,
-							attributes,
-							element,
-							ownerElement,
-							scope,
+					/**
+					 * Both sets and animate will get assigned a synthetic "xml:id" on parse,
+					 * so this might be a dead branch
+					 */
+					if (!isUniquelyAnnotatedNode(animationElement.tokenAttributes)) {
+						errorContext.report(
+							new Error("Animation with unknown 'xml:id' attribute, got ignored."),
+							false,
 						);
-
-						if (!animation) {
-							continue;
-						}
-
-						animationsIDREFSStorage.set(attributes["xml:id"], animation);
-					} catch (err) {
-						errorContext.report(err instanceof Error ? err : new Error(String(err)), false);
+						continue;
 					}
+
+					if (animationsIDREFSStorage.has(animationElement.tokenAttributes["xml:id"])) {
+						errorContext.report(
+							new Error(
+								`Animation with duplicate 'xml:id' attribute (${animationElement.tokenAttributes["xml:id"]}), got ignored.`,
+							),
+							false,
+						);
+						continue;
+					}
+
+					animationsIDREFSStorage.set(animationElement.tokenAttributes["xml:id"], animationElement);
 				}
+
+				// for (const animationElement of animationElements) {
+				// 	const {
+				// 		calcMode = "linear",
+				// 		attributes,
+				// 		element,
+				// 		ownerElement,
+				// 		scope,
+				// 	} = animationElement;
+
+				// 	try {
+				// 		const calcModeFactory = getAnimationFactoryByCalcMode(calcMode);
+				// 		const animation = createAnimation(
+				// 			calcModeFactory,
+				// 			attributes,
+				// 			element,
+				// 			ownerElement,
+				// 			scope,
+				// 		);
+
+				// 		if (!animation) {
+				// 			continue;
+				// 		}
+				// 	} catch (err) {
+				// 		errorContext.report(err instanceof Error ? err : new Error(String(err)), false);
+				// 	}
+				// }
 			},
 			[onMergeSymbol](incomingContext: AnimationContainerContext): void {
 				const { args } = incomingContext;
 
-				for (const { calcMode = "linear", attributes, element, ownerElement, scope } of args) {
-					try {
-						/**
-						 * Both sets and animate will get assigned a synthetic "xml:id" on parse,
-						 * so this might be a dead branch
-						 */
-						if (!isUniquelyAnnotatedNode(attributes)) {
-							errorContext.report(
-								new Error("Animation with unknown 'xml:id' attribute, got ignored."),
-								false,
-							);
-							continue;
-						}
-
-						if (animationsIDREFSStorage.has(attributes["xml:id"])) {
-							errorContext.report(
-								new Error(
-									`Animation with duplicate 'xml:id' attribute (${attributes["xml:id"]}), got ignored.`,
-								),
-								false,
-							);
-							continue;
-						}
-
-						const calcModeFactory = getAnimationFactoryByCalcMode(calcMode);
-						const animation = createAnimation(
-							calcModeFactory,
-							attributes,
-							element,
-							ownerElement,
-							scope,
+				for (const animationElement of args) {
+					/**
+					 * Both sets and animate will get assigned a synthetic "xml:id" on parse,
+					 * so this might be a dead branch
+					 */
+					if (!isUniquelyAnnotatedNode(animationElement.tokenAttributes)) {
+						errorContext.report(
+							new Error("Animation with unknown 'xml:id' attribute, got ignored."),
+							false,
 						);
-
-						if (!animation) {
-							continue;
-						}
-
-						animationsIDREFSStorage.set(attributes["xml:id"], animation);
-					} catch (err) {
-						errorContext.report(err instanceof Error ? err : new Error(String(err)), false);
+						continue;
 					}
+
+					if (animationsIDREFSStorage.has(animationElement.tokenAttributes["xml:id"])) {
+						errorContext.report(
+							new Error(
+								`Animation with duplicate 'xml:id' attribute (${animationElement.tokenAttributes["xml:id"]}), got ignored.`,
+							),
+							false,
+						);
+						continue;
+					}
+
+					animationsIDREFSStorage.set(animationElement.tokenAttributes["xml:id"], animationElement);
 				}
 			},
-			getAnimationById(id: string | undefined): Animation | undefined {
+			getAnimationById(id: string | undefined): Animation | AnimationFactory | undefined {
 				if (!id?.length) {
 					return undefined;
 				}
 
 				return animationsIDREFSStorage.get(id) ?? this.parent?.getAnimationById(id);
 			},
-			get animations(): Animation[] {
+			get animations(): (Animation | AnimationFactory)[] {
 				return Array.from(animationsIDREFSStorage.values()).concat(this.parent?.animations ?? []);
 			},
 		};
@@ -211,19 +205,18 @@ export function readScopeAnimationContext(scope: Scope): AnimationContainerConte
 }
 
 function createAnimation(
-	calcModeFactory: CalcModeFactory,
-	attributes: Record<string, string> & UniquelyAnnotatedNode,
-	sourceElement: "set" | "animate",
+	animationFactory: AnimationFactory,
 	ownerElement: string,
 	scope: Scope,
 ): Animation | undefined {
-	const animationId = attributes["xml:id"];
 	const errorContext = readScopeErrorContext(scope)!;
+
+	const calcModeFactory = getCalcModeFactory(animationFactory.calcMode);
 
 	let animation: BaseAnimation | undefined;
 
 	try {
-		animation = calcModeFactory(animationId, attributes);
+		animation = calcModeFactory(animationFactory);
 
 		if (!animation) {
 			return undefined;
@@ -241,9 +234,9 @@ function createAnimation(
 		return undefined;
 	}
 
-	const animationValueList = getAnimationValueListByStyleName(attributes);
+	const animationValueList = getAnimationValueListByStyleName(animationFactory.tokenAttributes);
 	const stylesFrames = getValidAnimationParsedStylesFrames(
-		sourceElement,
+		animationFactory.sourceElement,
 		animation.calcMode === "discrete" ? "discrete" : "continuous",
 		animationValueList,
 		animation.keyTimes.length,
@@ -282,6 +275,9 @@ function createAnimation(
 	};
 
 	const animationWithStyles: Animation = Object.create(animation, {
+		type: {
+			value: "instance",
+		},
 		scope: {
 			value: scope,
 		},
@@ -289,7 +285,7 @@ function createAnimation(
 			value: new Map<string, Record<string, string[]>>(),
 		},
 		sourceElement: {
-			value: sourceElement,
+			value: animationFactory.sourceElement,
 		},
 		apply: {
 			value(element: string): Record<string, string[]> {
@@ -616,4 +612,48 @@ function collectPropertiesWithIncoherentInferredKeyTimesAmount(
 	}
 
 	return [keyFrameIncoherencyDiscardedStyles, firstItemKeyframesAmount];
+}
+
+/**
+ *
+ * @param id Animation identifier; will be used by instances to shadow factories in contexts.
+ * @param sourceElement
+ * @param tokenAttributes
+ * @returns
+ */
+export function createAnimationFactory(
+	id: string,
+	sourceElement: "animate" | "set",
+	tokenAttributes: Record<string, string>,
+): AnimationFactory {
+	return {
+		type: "factory",
+		id,
+		sourceElement,
+		tokenAttributes: Object.create(tokenAttributes, {
+			"xml:id": {
+				value: id,
+			},
+		}),
+		get calcMode() {
+			if (this.sourceElement === "set") {
+				return "discrete";
+			}
+
+			return (
+				(tokenAttributes["calcMode"] as "linear" | "discrete" | "paced" | "spline") ?? "linear"
+			);
+		},
+		createInstance(scope: Scope, ownerElement: string): Animation | undefined {
+			try {
+				return createAnimation(this, ownerElement, scope);
+			} catch (err) {
+				const errorContext = readScopeErrorContext(scope)!;
+
+				errorContext.report(err instanceof Error ? err : new Error(String(err)), false);
+
+				return undefined;
+			}
+		},
+	};
 }

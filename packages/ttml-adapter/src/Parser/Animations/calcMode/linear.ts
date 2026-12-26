@@ -1,4 +1,4 @@
-import type { BaseAnimation } from "../../Scope/AnimationContainerContext.js";
+import type { AnimationFactory, BaseAnimation } from "../../Scope/AnimationContainerContext.js";
 import type { Spline } from "../keySplines/index.js";
 import { getKeyTimes } from "../keyTimes/index.js";
 import { assertKeySplinesMissing, getFill, getRepeatCount } from "./factory.js";
@@ -12,20 +12,27 @@ export interface LinearAnimation extends BaseAnimation {
 	keySplines: Spline[];
 }
 
-export function createLinearAnimation(
-	animationId: string,
-	attributes: Record<string, string>,
-): LinearAnimation {
-	assertKeySplinesMissing(attributes);
+export function createLinearAnimation(animationFactory: AnimationFactory): LinearAnimation {
+	assertKeySplinesMissing(animationFactory.tokenAttributes);
 
-	return {
-		id: animationId,
-		calcMode: "linear",
-		keyTimes: getKeyTimes(attributes["keyTimes"]),
-		repeatCount: getRepeatCount(attributes["repeatCount"]),
-		fill: getFill(attributes["fill"]),
-		get keySplines() {
-			return this.keyTimes.map(() => [0, 0, 1, 1]) as Spline[];
+	return Object.create(animationFactory, {
+		calcMode: {
+			value: "linear",
 		},
-	};
+		keyTimes: {
+			value: getKeyTimes(animationFactory.tokenAttributes["keyTimes"]),
+			writable: true,
+		},
+		repeatCount: {
+			value: getRepeatCount(animationFactory.tokenAttributes["repeatCount"]),
+		},
+		fill: {
+			value: getFill(animationFactory.tokenAttributes["fill"]),
+		},
+		keySplines: {
+			get(this: LinearAnimation) {
+				return this.keyTimes.map(() => [0, 0, 1, 1]) as Spline[];
+			},
+		},
+	});
 }

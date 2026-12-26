@@ -1,5 +1,4 @@
-import type { BaseAnimation } from "../../Scope/AnimationContainerContext.js";
-import type { UniquelyAnnotatedNode } from "../../namespaces/xml/id.js";
+import type { AnimationFactory, BaseAnimation } from "../../Scope/AnimationContainerContext.js";
 import { KeySplinesNotAllowedError } from "../keySplines/KeySplinesNotAllowedError.js";
 import { createDiscreteAnimation } from "./discrete.js";
 import { createLinearAnimation } from "./linear.js";
@@ -11,12 +10,9 @@ type ContinuousCalcMode = "linear" | "paced" | "spline";
 
 type CalcMode = DiscreteCalcMode | ContinuousCalcMode;
 
-export type CalcModeFactory = (
-	animationId: string,
-	attributes: Record<string, string> & UniquelyAnnotatedNode,
-) => BaseAnimation | undefined;
+export type CalcModeFactory = (animationFactory: AnimationFactory) => BaseAnimation | undefined;
 
-export function getAnimationFactoryByCalcMode(calcMode: string): CalcModeFactory {
+export function getCalcModeFactory(calcMode: string): CalcModeFactory {
 	switch (calcMode as CalcMode) {
 		case "discrete": {
 			return createDiscreteAnimation;

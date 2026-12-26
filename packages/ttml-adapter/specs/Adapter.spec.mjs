@@ -1414,6 +1414,40 @@ describe("Animations", () => {
 			expect(textCues[2].content.trim()).toBe("waiting in a hot tureen!");
 		});
 
+		it("should start a <set> without a begin at its parent's begin", () => {
+			/**
+			 * <set> has no begin, so it starts with the <p> at 3s: 3000–4000 ms.
+			 */
+			const { data: cues } = parseResult(
+				new TTMLAdapter(),
+				`
+				<tt xml:lang="en"
+					xmlns="http://www.w3.org/ns/ttml"
+					xmlns:tts="http://www.w3.org/ns/ttml#styling"
+				>
+					<body>
+						<div>
+							<p begin="3s">
+								<span tts:display="none">
+									<set dur="1s" tts:display="auto"/>
+									Beautiful soup,
+								</span>
+							</p>
+						</div>
+					</body>
+				</tt>
+			`,
+			);
+
+			const textCues = cues.filter((c) => c.content.trim().length > 0);
+
+			expect(textCues.length).toBe(1);
+			expect(textCues[0]).toMatchObject({
+				startTime: 3000,
+				endTime: 4000,
+			});
+		});
+
 		it("should not include display:none in the cue's style entity when revealed by animation", () => {
 			const adapter = new TTMLAdapter();
 			const { data: cues } = parseResult(
@@ -3405,6 +3439,42 @@ describe("Animations", () => {
 			expect(animEntity.duration).toBe(2000);
 		});
 
+		it("should keep a region animation's timing when a preceding <set> is dropped", () => {
+			/*
+			 * The first <set> animates nothing, so it gets dropped. The second one
+			 * must keep its own timing, not take the dropped one's.
+			 */
+			const { data: cues } = parseResult(
+				new TTMLAdapter(),
+				`
+				<tt xml:lang="en"
+					xmlns="http://www.w3.org/ns/ttml"
+					xmlns:tts="http://www.w3.org/ns/ttml#styling"
+				>
+					<head>
+						<layout>
+							<region xml:id="r1">
+								<set begin="0s" dur="1s"/>
+								<set begin="2s" dur="1s" tts:backgroundColor="red"/>
+							</region>
+						</layout>
+					</head>
+					<body>
+						<div region="r1">
+							<p begin="0s" end="5s">Text</p>
+						</div>
+					</body>
+				</tt>
+			`,
+			);
+
+			const animEntities = cues[0]?.region?.entities.filter(Entities.isAnimationEntity) ?? [];
+			expect(animEntities.length).toBe(1);
+			expect(animEntities[0].styles["background-color"]).toBeDefined();
+			expect(animEntities[0].delay).toBe(2000);
+			expect(animEntities[0].duration).toBe(1000);
+		});
+
 		it("should offset sequential region animations by the accumulated duration of preceding siblings", () => {
 			/*
 			 * timeContainer="seq" on region: each animation starts when the previous ends.
@@ -3714,6 +3784,42 @@ describe("Animations", () => {
 			expect(animationEntities.length).toBeGreaterThanOrEqual(2);
 			expect(animationEntities.some((e) => e.styles["color"] !== undefined)).toBe(true);
 			expect(animationEntities.some((e) => e.styles["opacity"] !== undefined)).toBe(true);
+		});
+
+		it("should offset an out-of-line animation begin by the begin of the element referencing it", () => {
+			const { data: cues } = parseResult(
+				new TTMLAdapter(),
+				`
+				<tt xml:lang="en" xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling">
+					<head>
+						<animation>
+							<set xml:id="a" begin="1s" dur="1s" tts:color="red"/>
+						</animation>
+					</head>
+					<body>
+						<div>
+							<p begin="3s" dur="5s" animate="a">
+								Text
+							</p>
+						</div>
+					</body>
+				</tt>
+			`,
+			);
+
+			expect(
+				cues.map((cue) => [
+					cue.startTime,
+					cue.endTime,
+					cue.entities
+						.filter(Entities.isAnimationEntity)
+						.map((animation) => [animation.styles.color[0], animation.delay, animation.duration]),
+				]),
+			).toEqual([
+				[3000, 4000, []],
+				[4000, 5000, [["red", 0, 1000]]],
+				[5000, 8000, []],
+			]);
 		});
 	});
 });

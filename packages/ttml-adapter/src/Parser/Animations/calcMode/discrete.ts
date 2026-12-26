@@ -1,5 +1,5 @@
 import { assertKeySplinesMissing, getFill, getRepeatCount } from "./factory.js";
-import type { BaseAnimation } from "../../Scope/AnimationContainerContext.js";
+import type { AnimationFactory, BaseAnimation } from "../../Scope/AnimationContainerContext.js";
 import { getKeyTimes } from "../keyTimes/index.js";
 
 export interface DiscreteAnimation extends BaseAnimation {
@@ -13,17 +13,25 @@ export interface DiscreteAnimation extends BaseAnimation {
  * tag. `<set>` won't have this, and it is
  * discrete by design.
  */
-export function createDiscreteAnimation(
-	animationId: string,
-	attributes: Record<string, string>,
-): DiscreteAnimation {
-	assertKeySplinesMissing(attributes);
-	return {
-		id: animationId,
-		calcMode: "discrete",
-		keyTimes: getKeyTimes(attributes["keyTimes"]),
-		repeatCount: getRepeatCount(attributes["repeatCount"]),
-		fill: getFill(attributes["fill"]),
-		keySplines: [],
-	};
+export function createDiscreteAnimation(animationFactory: AnimationFactory): DiscreteAnimation {
+	assertKeySplinesMissing(animationFactory.tokenAttributes);
+
+	return Object.create(animationFactory, {
+		calcMode: {
+			value: "discrete",
+		},
+		keyTimes: {
+			value: getKeyTimes(animationFactory.tokenAttributes["keyTimes"]),
+			writable: true,
+		},
+		repeatCount: {
+			value: getRepeatCount(animationFactory.tokenAttributes["repeatCount"]),
+		},
+		fill: {
+			value: getFill(animationFactory.tokenAttributes["fill"]),
+		},
+		keySplines: {
+			value: [],
+		},
+	});
 }

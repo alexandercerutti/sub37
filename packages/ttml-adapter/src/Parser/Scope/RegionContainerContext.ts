@@ -17,8 +17,9 @@ import type { StyleContainerContextState, TTMLStyle } from "./StyleContainerCont
 import type { TimeContextData } from "./TimeContext.js";
 import { createTimeContext, readScopeTimeContext } from "./TimeContext.js";
 import {
-	AnimationContainerContextState,
+	Animation,
 	createAnimationContainerContext,
+	createAnimationFactory,
 	readScopeAnimationContext,
 } from "./AnimationContainerContext.js";
 import {
@@ -236,12 +237,12 @@ function validateOutOfLineStyleIDREFS(idrefs: string | undefined, scope: Scope):
 
 function extractNestedAnimationsChildren(
 	regionChildren: NodeWithRelationship<Token & NodeWithScope>[],
-): AnimationContainerContextState[] {
+): Animation[] {
 	if (!regionChildren.length) {
 		return [];
 	}
 
-	const animations: AnimationContainerContextState[] = [];
+	const animationsFactories: Animation[] = [];
 
 	for (const children of regionChildren) {
 		if (!isAnimateOrSetElement(children)) {
@@ -251,21 +252,18 @@ function extractNestedAnimationsChildren(
 		const animationId =
 			children.content.attributes["xml:id"] || generateSyntheticId("region-animation");
 
-		animations.push({
-			ownerElement: "region",
-			element: children.content.content,
-			attributes: Object.create(children.content.attributes, {
-				"xml:id": {
-					value: animationId,
-				},
-			}),
-			scope: children.content[nodeScopeSymbol],
-			calcMode:
-				children.content.content === "set" ? "discrete" : children.content.attributes["calcMode"],
-		});
+		const animation = createAnimationFactory(
+			animationId,
+			children.content.content,
+			children.content.attributes,
+		).createInstance(children.content[nodeScopeSymbol], "region");
+
+		if (animation) {
+			animationsFactories.push(animation);
+		}
 	}
 
-	return animations;
+	return animationsFactories;
 }
 
 // **************************** //
@@ -296,9 +294,7 @@ function createTTMLRegion(
 
 	const animations = extractNestedAnimationsChildren(children);
 
-	const animationIds = animations
-		.map((a) => a.attributes["xml:id"])
-		.filter((id): id is string => !!id);
+	const animationIds = animations.map((a) => a.id).filter((id): id is string => !!id);
 
 	/**
 	 * Contexts will become isolated
@@ -348,20 +344,23 @@ function getRegionEntitiesByScope(
 		entities.push(Entities.createLocalStyleEntity(styles));
 	}
 
-	const regionAnimations = isolateContext(readScopeAnimationContext(scope))?.animations || [];
+	const animationChildren = children.filter(
+		(c) => c.content.content === "animate" || c.content.content === "set",
+	);
 
-	if (regionAnimations.length) {
+	if (animationChildren.length) {
+		const regionAnimations = isolateContext(readScopeAnimationContext(scope))?.animations || [];
 		const regionTimeContext = isolateContext(readScopeTimeContext(scope))!;
 		const regionStart = regionTimeContext.startTime;
 
-		const animationChildren = children.filter(
-			(c) => c.content.content === "animate" || c.content.content === "set",
-		);
-
 		for (let i = 0; i < regionAnimations.length; i++) {
-			const animation = regionAnimations[i]!;
-			const animationScope: Scope | undefined = animationChildren[i]?.content[nodeScopeSymbol];
-			const animationTimeContext = animationScope && readScopeTimeContext(animationScope);
+			const regionAnimation = regionAnimations[i]!;
+
+			if (regionAnimation.type === "factory") {
+				continue;
+			}
+
+			const animationTimeContext = readScopeTimeContext(regionAnimation.scope);
 
 			if (!animationTimeContext) {
 				continue;
@@ -369,7 +368,7 @@ function getRegionEntitiesByScope(
 
 			const duration = animationTimeContext.endTime - animationTimeContext.startTime;
 			const delay = animationTimeContext.startTime - regionStart;
-			const styles = animation.apply("region");
+			const styles = regionAnimation.apply("region");
 
 			if (!Object.keys(styles).length) {
 				continue;
@@ -377,13 +376,13 @@ function getRegionEntitiesByScope(
 
 			entities.push(
 				Entities.createAnimationEntity({
-					id: animation.id,
-					kind: animation.calcMode === "discrete" ? "discrete" : "continuous",
+					id: regionAnimation.id,
+					kind: regionAnimation.calcMode === "discrete" ? "discrete" : "continuous",
 					duration,
 					delay,
-					fill: animation.fill === "freeze" ? "forwards" : "none",
-					keyTimes: animation.keyTimes,
-					splines: animation.keySplines,
+					fill: regionAnimation.fill === "freeze" ? "forwards" : "none",
+					keyTimes: regionAnimation.keyTimes,
+					splines: regionAnimation.keySplines,
 					styles,
 				}),
 			);

@@ -1,4 +1,4 @@
-import type { BaseAnimation } from "../../Scope/AnimationContainerContext.js";
+import type { AnimationFactory, BaseAnimation } from "../../Scope/AnimationContainerContext.js";
 import type { Spline } from "../keySplines/index.js";
 import { assertKeySplinesMissing, getFill, getRepeatCount } from "./factory.js";
 import { KeyTimesPacedNotAllowedError } from "../keyTimes/KeyTimesNotAllowedError.js";
@@ -12,29 +12,35 @@ export interface PacedAnimation extends BaseAnimation {
 	keySplines: Spline[];
 }
 
-export function createPacedAnimation(
-	animationId: string,
-	attributes: Record<string, string>,
-): PacedAnimation {
-	assertKeySplinesMissing(attributes);
-	assertKeyTimesMissing(attributes);
+export function createPacedAnimation(animationFactory: AnimationFactory): PacedAnimation {
+	assertKeySplinesMissing(animationFactory.tokenAttributes);
+	assertKeyTimesMissing(animationFactory.tokenAttributes);
 
-	return {
-		id: animationId,
-		calcMode: "paced",
+	return Object.create(animationFactory, {
+		calcMode: {
+			value: "paced",
+		},
 
 		/**
-		 * Will get inferred later.
+		 * Will get inferred later by the styles.
 		 * This is the reason for the getter for keySplines.
 		 */
-		keyTimes: [],
-
-		repeatCount: getRepeatCount(attributes["repeatCount"]),
-		fill: getFill(attributes["fill"]),
-		get keySplines() {
-			return this.keyTimes.map(() => [0, 0, 1, 1]) as Spline[];
+		keyTimes: {
+			value: [],
+			writable: true,
 		},
-	};
+		repeatCount: {
+			value: getRepeatCount(animationFactory.tokenAttributes["repeatCount"]),
+		},
+		fill: {
+			value: getFill(animationFactory.tokenAttributes["fill"]),
+		},
+		keySplines: {
+			get(this: PacedAnimation) {
+				return this.keyTimes.map(() => [0, 0, 1, 1]) as Spline[];
+			},
+		},
+	});
 }
 
 function assertKeyTimesMissing(

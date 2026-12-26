@@ -32,8 +32,10 @@ import {
 import { createVisitor } from "./Parser/Tags/visitor.js";
 import { RepresentationTree } from "./Parser/Tags/RepresentationTree.js";
 import {
-	AnimationContainerContextState,
+	Animation,
+	AnimationFactory,
 	createAnimationContainerContext,
+	createAnimationFactory,
 	readScopeAnimationContext,
 } from "./Parser/Scope/AnimationContainerContext.js";
 import { createErrorContext, readScopeErrorContext } from "./Parser/Scope/ErrorContext.js";
@@ -428,6 +430,9 @@ export default class TTMLAdapter extends BaseAdapter {
 					 * `timeContainer` is not forwarded for elements that don't
 					 * support it (e.g. animate, set) to avoid creating unintended
 					 * seq/par containers.
+					 *
+					 * Inline animations use this to directly create their
+					 * timing context related to the parent.
 					 */
 					if (destinationMatch.matchesAttribute("begin")) {
 						contextsList.push(
@@ -509,22 +514,6 @@ export default class TTMLAdapter extends BaseAdapter {
 						}
 					}
 
-					if (token.attributes["animate"] && destinationMatch.matchesAttribute("animate")) {
-						const animationsIDRefs = getOutOfLineAnimationsIdsByIDREFS(
-							token,
-							treeScope,
-							onErrorReport,
-						);
-
-						if (animationsIDRefs.length) {
-							contextsList.push(
-								createTemporalActiveContext({
-									animationsIDRefs,
-								}),
-							);
-						}
-					}
-
 					treeScope = createScope(treeScope, ...contextsList);
 
 					nodeTree.push(
@@ -536,6 +525,47 @@ export default class TTMLAdapter extends BaseAdapter {
 							NodeAttributes.NO_ATTRS,
 						),
 					);
+
+					/**
+					 * Computing out-of-line animations referenceBegin requires the
+					 * element to be already in the node tree. TimeContext `startTime`
+					 * and `endTime` are computed when the scope is attached.
+					 */
+					if (token.attributes["animate"] && destinationMatch.matchesAttribute("animate")) {
+						const animationsFactories = getOutOfLineAnimationsFactoriesByIDREFS(
+							token,
+							treeScope,
+							onErrorReport,
+						);
+
+						if (animationsFactories.length) {
+							const animations: Animation[] = [];
+
+							for (const factory of animationsFactories) {
+								const scope = createScope(
+									treeScope,
+									createTimeContext(factory.sourceElement, {
+										begin: factory.tokenAttributes["begin"],
+										end: factory.tokenAttributes["end"],
+										dur: factory.tokenAttributes["dur"],
+									}),
+								);
+
+								const animation = factory.createInstance(scope, token.content);
+
+								if (animation) {
+									animations.push(animation);
+								}
+							}
+
+							treeScope.addContexts(
+								createAnimationContainerContext(animations),
+								createTemporalActiveContext({
+									animationsIDRefs: animations.map(({ id }) => id),
+								}),
+							);
+						}
+					}
 
 					break;
 				}
@@ -570,14 +600,26 @@ export default class TTMLAdapter extends BaseAdapter {
 					}
 
 					if (isInlineAnimation(nodeTree.currentNode)) {
-						const animation = getInlineAnimationFromOpeningTag(nodeTree.currentNode);
+						const animationFactory = getInlineAnimationFactoryFromOpeningTag(nodeTree.currentNode);
 
-						treeScope!.addContexts(
-							createAnimationContainerContext([animation]),
-							createTemporalActiveContext({
-								animationsIDRefs: [animation.attributes["xml:id"]!],
-							}),
+						/**
+						 * Inline animation already create a scope for the token
+						 * that has, as parent, the element containing them. So
+						 * timing is already aligned.
+						 */
+						const animation = animationFactory.createInstance(
+							nodeTree.currentNode.content[nodeScopeSymbol],
+							nodeTree.currentNode.parent!.content.content,
 						);
+
+						if (animation) {
+							treeScope!.addContexts(
+								createAnimationContainerContext([animation]),
+								createTemporalActiveContext({
+									animationsIDRefs: [animation.id],
+								}),
+							);
+						}
 
 						nodeTree.pop();
 						break;
@@ -652,11 +694,11 @@ export default class TTMLAdapter extends BaseAdapter {
 					}
 
 					if (isAnimationElement(closingElement)) {
-						const animations = extractOutOfLineAnimations(closingElement, rootScope);
+						const animationsFactories = extractOutOfLineAnimations(closingElement, rootScope);
 
 						rootScope.addContexts(
 							//
-							createAnimationContainerContext(animations),
+							createAnimationContainerContext(animationsFactories),
 						);
 
 						break;
@@ -1089,14 +1131,14 @@ function isAnimationElement(currentNode: NodeWithRelationship<Token>): boolean {
 function extractOutOfLineAnimations(
 	currentNode: NodeWithRelationship<Token & NodeWithScope>,
 	scope: Scope,
-): AnimationContainerContextState[] {
+): AnimationFactory[] {
 	const { children } = currentNode;
 
 	if (!children.length) {
 		return [];
 	}
 
-	const animations: AnimationContainerContextState[] = [];
+	const animations: AnimationFactory[] = [];
 
 	for (const node of children) {
 		if (!isAnimateOrSetElement(node)) {
@@ -1120,40 +1162,29 @@ function extractOutOfLineAnimations(
 
 		const animationId = tokenContent.attributes["xml:id"];
 
-		animations.push(getAnimationElementFromToken(node, animationId, currentNode.content.content));
+		animations.push(getAnimationFactoryFromToken(node, animationId));
 	}
 
 	return animations;
 }
 
-function getInlineAnimationFromOpeningTag(
+function getInlineAnimationFactoryFromOpeningTag(
 	openingTag: NodeWithRelationship<Token & NodeWithDestinationMatch> & AnimateOrSetToken,
-): AnimationContainerContextState {
+): AnimationFactory {
 	const { content, parent } = openingTag;
 
 	const animationId = getInlineAnimationId(content, parent?.content);
 
-	return getAnimationElementFromToken(openingTag, animationId, parent?.content.content ?? "");
+	return getAnimationFactoryFromToken(openingTag, animationId);
 }
 
-function getAnimationElementFromToken(
+function getAnimationFactoryFromToken(
 	token: AnimateOrSetToken,
 	animationId: string,
-	ownerElement: string,
-): AnimationContainerContextState {
+): AnimationFactory {
 	const tokenAttributes = token.content.attributes;
 
-	return {
-		element: token.content.content,
-		ownerElement,
-		attributes: Object.create(tokenAttributes, {
-			"xml:id": {
-				value: animationId,
-			},
-		}),
-		scope: token.content[nodeScopeSymbol],
-		calcMode: token.content.content === "set" ? "discrete" : tokenAttributes["calcMode"],
-	};
+	return createAnimationFactory(animationId, token.content.content, tokenAttributes);
 }
 
 function getInlineAnimationId(token: Token, parent?: Token): string {
@@ -1182,11 +1213,11 @@ function getInlineAnimationId(token: Token, parent?: Token): string {
  * @param scope
  * @returns
  */
-function getOutOfLineAnimationsIdsByIDREFS(
+function getOutOfLineAnimationsFactoriesByIDREFS(
 	token: Token,
 	scope: Scope,
 	onAnimationNotFound: (error: Error) => void,
-): string[] {
+): AnimationFactory[] {
 	const { attributes } = token;
 	const animationContext = readScopeAnimationContext(scope);
 
@@ -1202,9 +1233,12 @@ function getOutOfLineAnimationsIdsByIDREFS(
 
 	const idrefsAnimationList = attributes["animate"]!.split(/\s+/);
 	const seenAnimationIDRefs = new Set<string>();
+	const animationFactories: AnimationFactory[] = [];
 
 	for (const idref of idrefsAnimationList) {
-		if (!animationContext.getAnimationById(idref)) {
+		const animationFactory = animationContext.getAnimationById(idref);
+
+		if (!animationFactory || animationFactory.type !== "factory") {
 			onAnimationNotFound(
 				new Error(
 					`Element '${token.content}' (id: ${attributes["xml:id"] || "(n/a)"}) referenced animation '${idref}', but no such out-of-line animation was defined in this document. Ignored.`,
@@ -1229,9 +1263,10 @@ function getOutOfLineAnimationsIdsByIDREFS(
 		}
 
 		seenAnimationIDRefs.add(idref);
+		animationFactories.push(animationFactory);
 	}
 
-	return Array.from(seenAnimationIDRefs);
+	return animationFactories;
 }
 /**
  * When either a paragraph or a span flowing into a valid region
