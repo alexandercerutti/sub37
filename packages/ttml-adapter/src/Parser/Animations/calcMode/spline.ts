@@ -1,7 +1,7 @@
 import { getFill, getRepeatCount } from "./factory.js";
 import type { Spline } from "../keySplines/index.js";
 import { getKeySplines } from "../keySplines/index.js";
-import type { AnimationFactory, BaseAnimation } from "../../Scope/AnimationContainerContext.js";
+import type { BaseAnimation } from "../../Scope/AnimationContainerContext.js";
 import { KeySplinesRequiredError } from "../keySplines/KeySplinesRequiredError.js";
 import { getKeyTimes } from "../keyTimes/index.js";
 
@@ -10,32 +10,20 @@ export interface SplineAnimation extends BaseAnimation {
 	keySplines: Spline[];
 }
 
-export function createSplineAnimation(animationFactory: AnimationFactory): SplineAnimation {
-	assertKeySplineRequired(animationFactory.tokenAttributes);
+export function createSplineAnimation(attributes: Record<string, string>): SplineAnimation {
+	assertKeySplineRequired(attributes);
 
-	const rawKeysplines = animationFactory.tokenAttributes["keySplines"];
-	const keyTimes = getKeyTimes(animationFactory.tokenAttributes["keyTimes"]);
+	const keyTimes = getKeyTimes(attributes["keyTimes"]);
 
-	return Object.create(animationFactory, {
-		calcMode: {
-			value: "spline",
+	return {
+		calcMode: "spline",
+		keyTimes,
+		repeatCount: getRepeatCount(attributes["repeatCount"]),
+		fill: getFill(attributes["fill"]),
+		get keySplines() {
+			return getKeySplines(attributes["keySplines"], this.keyTimes);
 		},
-		keyTimes: {
-			value: keyTimes,
-			writable: true,
-		},
-		repeatCount: {
-			value: getRepeatCount(animationFactory.tokenAttributes["repeatCount"]),
-		},
-		fill: {
-			value: getFill(animationFactory.tokenAttributes["fill"]),
-		},
-		keySplines: {
-			get(this: SplineAnimation) {
-				return getKeySplines(rawKeysplines, this.keyTimes);
-			},
-		},
-	});
+	};
 }
 
 function assertKeySplineRequired(

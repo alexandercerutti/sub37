@@ -23,16 +23,19 @@ import {
 } from "../Animations/keyTimes/index.js";
 import { readScopeErrorContext } from "./ErrorContext.js";
 
+interface AnimationDefinition extends BaseAnimation {
+	id: string;
+	sourceElement: "animate" | "set";
+	tokenAttributes: Record<string, string>;
+	stylesFrames: Map<string, DerivedValue[][]>;
+}
+
 /**
  * An AnimationFactory defines an animation that hasn't been used yet
  * and for which an instance can be created.
  */
-export interface AnimationFactory {
+export interface AnimationFactory extends AnimationDefinition {
 	type: "factory";
-	id: string;
-	sourceElement: "animate" | "set";
-	tokenAttributes: Record<string, string>;
-	get calcMode(): "discrete" | "linear" | "paced" | "spline";
 
 	/**
 	 * @param scope Scope created for the animation instance, based on its tokenAttributes.
@@ -40,7 +43,7 @@ export interface AnimationFactory {
 	 * is a region, we have to determine whether its styles can be forwarded to elements that flowed inside it by inheritance.
 	 * Not all of the styles can.
 	 */
-	createInstance(scope: Scope, ownerElement: string): Animation | undefined;
+	createInstance(scope: Scope, ownerElement: string): Animation;
 }
 
 export interface BaseAnimation {
@@ -129,33 +132,6 @@ export function createAnimationContainerContext(
 
 					animationsIDREFSStorage.set(animationElement.tokenAttributes["xml:id"], animationElement);
 				}
-
-				// for (const animationElement of animationElements) {
-				// 	const {
-				// 		calcMode = "linear",
-				// 		attributes,
-				// 		element,
-				// 		ownerElement,
-				// 		scope,
-				// 	} = animationElement;
-
-				// 	try {
-				// 		const calcModeFactory = getAnimationFactoryByCalcMode(calcMode);
-				// 		const animation = createAnimation(
-				// 			calcModeFactory,
-				// 			attributes,
-				// 			element,
-				// 			ownerElement,
-				// 			scope,
-				// 		);
-
-				// 		if (!animation) {
-				// 			continue;
-				// 		}
-				// 	} catch (err) {
-				// 		errorContext.report(err instanceof Error ? err : new Error(String(err)), false);
-				// 	}
-				// }
 			},
 			[onMergeSymbol](incomingContext: AnimationContainerContext): void {
 				const { args } = incomingContext;
@@ -204,68 +180,86 @@ export function readScopeAnimationContext(scope: Scope): AnimationContainerConte
 	return scope.getContextByIdentifier(animationContextSymbol);
 }
 
-function createAnimation(
-	animationFactory: AnimationFactory,
-	ownerElement: string,
-	scope: Scope,
-): Animation | undefined {
-	const errorContext = readScopeErrorContext(scope)!;
-
-	const calcModeFactory = getCalcModeFactory(animationFactory.calcMode);
-
-	let animation: BaseAnimation | undefined;
-
+function createAnimationDefinition(
+	id: string,
+	sourceElement: "animate" | "set",
+	tokenAttributes: Record<string, string> & {
+		calcMode: "linear" | "discrete" | "paced" | "spline";
+	},
+	onInvalidAnimation: (err: Error) => void,
+): AnimationDefinition | undefined {
 	try {
-		animation = calcModeFactory(animationFactory);
+		const calcModeFactory = getCalcModeFactory(tokenAttributes["calcMode"]);
+		const animation = calcModeFactory(tokenAttributes);
 
 		if (!animation) {
 			return undefined;
 		}
+
+		const animationValueList = getAnimationValueListByStyleName(tokenAttributes);
+		const stylesFrames = getValidAnimationParsedStylesFrames(
+			sourceElement,
+			animation.calcMode === "discrete" ? "discrete" : "continuous",
+			animationValueList,
+			animation.keyTimes.length,
+			onInvalidAnimation,
+		);
+
+		if (!animation.keyTimes.length) {
+			const [stylesToDiscard, keyTimesAmount] =
+				collectPropertiesWithIncoherentInferredKeyTimesAmount(stylesFrames);
+
+			for (const discardedStyle of stylesToDiscard) {
+				stylesFrames.delete(discardedStyle);
+
+				onInvalidAnimation(
+					new Error(
+						`Invalid inferred keyTimes: ${discardedStyle} has an incoherent amount of keyframes compared to other styles in the animation. Ignored.`,
+					),
+				);
+			}
+
+			animation.keyTimes = getInferredPacedKeyTimesByAmount(keyTimesAmount);
+		}
+
+		assertKeyTimesEndIsOne(animation.keyTimes);
+
+		if (!stylesFrames.size) {
+			return undefined;
+		}
+
+		return Object.create(animation, {
+			id: {
+				value: id,
+			},
+			sourceElement: {
+				value: sourceElement,
+			},
+			tokenAttributes: {
+				value: tokenAttributes,
+			},
+			stylesFrames: {
+				value: stylesFrames,
+			},
+		});
 	} catch (err) {
-		errorContext.report(
+		onInvalidAnimation(
 			err instanceof Error
 				? err
 				: new Error(
 						`An error occurred while parsing an animation definition: ${err}. Animation ignored.`,
 					),
-			false,
 		);
 
 		return undefined;
 	}
+}
 
-	const animationValueList = getAnimationValueListByStyleName(animationFactory.tokenAttributes);
-	const stylesFrames = getValidAnimationParsedStylesFrames(
-		animationFactory.sourceElement,
-		animation.calcMode === "discrete" ? "discrete" : "continuous",
-		animationValueList,
-		animation.keyTimes.length,
-		(error) => errorContext.report(error, false),
-	);
-
-	if (!animation.keyTimes.length) {
-		const [stylesToDiscard, keyTimesAmount] =
-			collectPropertiesWithIncoherentInferredKeyTimesAmount(stylesFrames);
-
-		for (const discardedStyle of stylesToDiscard) {
-			stylesFrames.delete(discardedStyle);
-			errorContext.report(
-				new Error(
-					`Invalid inferred keyTimes: ${discardedStyle} has an incoherent amount of keyframes compared to other styles in the animation. Ignored.`,
-				),
-				false,
-			);
-		}
-
-		animation.keyTimes = getInferredPacedKeyTimesByAmount(keyTimesAmount);
-	}
-
-	assertKeyTimesEndIsOne(animation.keyTimes);
-
-	if (!stylesFrames.size) {
-		return undefined;
-	}
-
+function createAnimation(
+	animationFactory: AnimationFactory,
+	ownerElement: string,
+	scope: Scope,
+): Animation {
 	type CachedAnimation = Animation & {
 		cachedStylesByElement: Map<string, Record<string, string[]>>;
 	};
@@ -274,7 +268,7 @@ function createAnimation(
 		[K in keyof CachedAnimation]?: TypedPropertyDescriptor<CachedAnimation[K]>;
 	};
 
-	const animationWithStyles: Animation = Object.create(animation, {
+	const animationWithStyles: Animation = Object.create(animationFactory, {
 		type: {
 			value: "instance",
 		},
@@ -284,16 +278,18 @@ function createAnimation(
 		cachedStylesByElement: {
 			value: new Map<string, Record<string, string[]>>(),
 		},
-		sourceElement: {
-			value: animationFactory.sourceElement,
-		},
 		apply: {
 			value(element: string): Record<string, string[]> {
 				if (this.cachedStylesByElement.has(`${ownerElement}-${element}`)) {
 					return this.cachedStylesByElement.get(`${ownerElement}-${element}`)!;
 				}
 
-				const styles = convertAnimationStylesToCSS(stylesFrames, scope, ownerElement, element);
+				const styles = convertAnimationStylesToCSS(
+					animationFactory.stylesFrames,
+					scope,
+					ownerElement,
+					element,
+				);
 				this.cachedStylesByElement.set(`${ownerElement}-${element}`, styles);
 				return styles;
 			},
@@ -619,41 +615,41 @@ function collectPropertiesWithIncoherentInferredKeyTimesAmount(
  * @param id Animation identifier; will be used by instances to shadow factories in contexts.
  * @param sourceElement
  * @param tokenAttributes
- * @returns
+ * @param onInvalidAnimation
+ * @returns `undefined` when the animation has nothing valid to animate.
  */
 export function createAnimationFactory(
 	id: string,
 	sourceElement: "animate" | "set",
 	tokenAttributes: Record<string, string>,
-): AnimationFactory {
-	return {
-		type: "factory",
+	onInvalidAnimation: (err: Error) => void,
+): AnimationFactory | undefined {
+	const definition = createAnimationDefinition(
 		id,
 		sourceElement,
-		tokenAttributes: Object.create(tokenAttributes, {
+		Object.create(tokenAttributes, {
+			calcMode: {
+				value: sourceElement === "set" ? "discrete" : (tokenAttributes["calcMode"] ?? "linear"),
+			},
 			"xml:id": {
 				value: id,
 			},
 		}),
-		get calcMode() {
-			if (this.sourceElement === "set") {
-				return "discrete";
-			}
+		onInvalidAnimation,
+	);
 
-			return (
-				(tokenAttributes["calcMode"] as "linear" | "discrete" | "paced" | "spline") ?? "linear"
-			);
+	if (!definition) {
+		return undefined;
+	}
+
+	return Object.create(definition, {
+		type: {
+			value: "factory",
 		},
-		createInstance(scope: Scope, ownerElement: string): Animation | undefined {
-			try {
+		createInstance: {
+			value(this: AnimationFactory, scope: Scope, ownerElement: string): Animation {
 				return createAnimation(this, ownerElement, scope);
-			} catch (err) {
-				const errorContext = readScopeErrorContext(scope)!;
-
-				errorContext.report(err instanceof Error ? err : new Error(String(err)), false);
-
-				return undefined;
-			}
+			},
 		},
-	};
+	});
 }

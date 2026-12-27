@@ -237,6 +237,7 @@ function validateOutOfLineStyleIDREFS(idrefs: string | undefined, scope: Scope):
 
 function extractNestedAnimationsChildren(
 	regionChildren: NodeWithRelationship<Token & NodeWithScope>[],
+	onInvalidAnimation: (error: Error) => void,
 ): Animation[] {
 	if (!regionChildren.length) {
 		return [];
@@ -252,14 +253,17 @@ function extractNestedAnimationsChildren(
 		const animationId =
 			children.content.attributes["xml:id"] || generateSyntheticId("region-animation");
 
-		const animation = createAnimationFactory(
+		const animationFactory = createAnimationFactory(
 			animationId,
 			children.content.content,
 			children.content.attributes,
-		).createInstance(children.content[nodeScopeSymbol], "region");
+			onInvalidAnimation,
+		);
 
-		if (animation) {
-			animationsFactories.push(animation);
+		if (animationFactory) {
+			animationsFactories.push(
+				animationFactory.createInstance(children.content[nodeScopeSymbol], "region"),
+			);
 		}
 	}
 
@@ -292,7 +296,11 @@ function createTTMLRegion(
 
 	const styleIds = [...referentialStyles, nestedStyles["xml:id"], inlineStyles["xml:id"]];
 
-	const animations = extractNestedAnimationsChildren(children);
+	const animations = extractNestedAnimationsChildren(children, (error) => {
+		const errorContext = readScopeErrorContext(sourceScope)!;
+
+		errorContext.report(error, false);
+	});
 
 	const animationIds = animations.map((a) => a.id).filter((id): id is string => !!id);
 

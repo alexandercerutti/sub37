@@ -551,11 +551,7 @@ export default class TTMLAdapter extends BaseAdapter {
 									}),
 								);
 
-								const animation = factory.createInstance(scope, token.content);
-
-								if (animation) {
-									animations.push(animation);
-								}
+								animations.push(factory.createInstance(scope, token.content));
 							}
 
 							treeScope.addContexts(
@@ -600,19 +596,22 @@ export default class TTMLAdapter extends BaseAdapter {
 					}
 
 					if (isInlineAnimation(nodeTree.currentNode)) {
-						const animationFactory = getInlineAnimationFactoryFromOpeningTag(nodeTree.currentNode);
-
-						/**
-						 * Inline animation already create a scope for the token
-						 * that has, as parent, the element containing them. So
-						 * timing is already aligned.
-						 */
-						const animation = animationFactory.createInstance(
-							nodeTree.currentNode.content[nodeScopeSymbol],
-							nodeTree.currentNode.parent!.content.content,
+						const animationFactory = getInlineAnimationFactoryFromOpeningTag(
+							nodeTree.currentNode,
+							onErrorReport,
 						);
 
-						if (animation) {
+						if (animationFactory) {
+							/**
+							 * Inline animation already create a scope for the token
+							 * that has, as parent, the element containing them. So
+							 * timing is already aligned.
+							 */
+							const animation = animationFactory.createInstance(
+								nodeTree.currentNode.content[nodeScopeSymbol],
+								nodeTree.currentNode.parent!.content.content,
+							);
+
 							treeScope!.addContexts(
 								createAnimationContainerContext([animation]),
 								createTemporalActiveContext({
@@ -1138,6 +1137,7 @@ function extractOutOfLineAnimations(
 		return [];
 	}
 
+	const errorContext = readScopeErrorContext(scope)!;
 	const animations: AnimationFactory[] = [];
 
 	for (const node of children) {
@@ -1148,8 +1148,6 @@ function extractOutOfLineAnimations(
 		const tokenContent = node.content;
 
 		if (!isUniquelyAnnotatedNode(tokenContent.attributes)) {
-			const errorContext = readScopeErrorContext(scope)!;
-
 			errorContext.report(
 				new Error(
 					`Animation element '${tokenContent.content}' has no 'xml:id' attribute. Ignored.`,
@@ -1162,7 +1160,13 @@ function extractOutOfLineAnimations(
 
 		const animationId = tokenContent.attributes["xml:id"];
 
-		animations.push(getAnimationFactoryFromToken(node, animationId));
+		const animationFactory = getAnimationFactoryFromToken(node, animationId, (error) =>
+			errorContext.report(error, false),
+		);
+
+		if (animationFactory) {
+			animations.push(animationFactory);
+		}
 	}
 
 	return animations;
@@ -1170,21 +1174,28 @@ function extractOutOfLineAnimations(
 
 function getInlineAnimationFactoryFromOpeningTag(
 	openingTag: NodeWithRelationship<Token & NodeWithDestinationMatch> & AnimateOrSetToken,
-): AnimationFactory {
+	onInvalidAnimation: (error: Error) => void,
+): AnimationFactory | undefined {
 	const { content, parent } = openingTag;
 
 	const animationId = getInlineAnimationId(content, parent?.content);
 
-	return getAnimationFactoryFromToken(openingTag, animationId);
+	return getAnimationFactoryFromToken(openingTag, animationId, onInvalidAnimation);
 }
 
 function getAnimationFactoryFromToken(
 	token: AnimateOrSetToken,
 	animationId: string,
-): AnimationFactory {
+	onInvalidAnimation: (error: Error) => void,
+): AnimationFactory | undefined {
 	const tokenAttributes = token.content.attributes;
 
-	return createAnimationFactory(animationId, token.content.content, tokenAttributes);
+	return createAnimationFactory(
+		animationId,
+		token.content.content,
+		tokenAttributes,
+		onInvalidAnimation,
+	);
 }
 
 function getInlineAnimationId(token: Token, parent?: Token): string {
