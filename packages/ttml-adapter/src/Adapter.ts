@@ -32,7 +32,6 @@ import {
 import { createVisitor } from "./Parser/Tags/visitor.js";
 import { RepresentationTree } from "./Parser/Tags/RepresentationTree.js";
 import {
-	Animation,
 	AnimationFactory,
 	createAnimationContainerContext,
 	createAnimationFactory,
@@ -539,8 +538,6 @@ export default class TTMLAdapter extends BaseAdapter {
 						);
 
 						if (animationsFactories.length) {
-							const animations: Animation[] = [];
-
 							for (const factory of animationsFactories) {
 								const scope = createScope(
 									treeScope,
@@ -551,15 +548,20 @@ export default class TTMLAdapter extends BaseAdapter {
 									}),
 								);
 
-								animations.push(factory.createInstance(scope, token.content));
-							}
+								const animation = factory.createInstance(scope, token.content);
 
-							treeScope.addContexts(
-								createAnimationContainerContext(animations),
-								createTemporalActiveContext({
-									animationsIDRefs: animations.map(({ id }) => id),
-								}),
-							);
+								/**
+								 * For referenceBegin for multiple out-of-line animations applied to the same element
+								 * to be computed correctly, we need each animation to be added right after animation
+								 * scope is created.
+								 */
+								treeScope.addContexts(
+									createAnimationContainerContext([animation]),
+									createTemporalActiveContext({
+										animationsIDRefs: [animation.id],
+									}),
+								);
+							}
 						}
 					}
 

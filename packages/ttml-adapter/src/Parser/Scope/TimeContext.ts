@@ -1,13 +1,17 @@
 import { isNodeIgnored, nodeScopeSymbol } from "../Tags/NodeAttributes.js";
+import type { NodeWithAttributes, NodeWithScope } from "../Tags/NodeAttributes.js";
+import type { NodeWithRelationship } from "../Tags/NodeTree.js";
 import type { TimeDetails } from "../TimeBase/index.js";
 import { getTimeBaseProvider } from "../TimeBase/index.js";
 import { matchClockTimeExpression } from "../TimeExpressions/matchers/clockTime.js";
 import { matchOffsetTimeExpression } from "../TimeExpressions/matchers/offsetTime.js";
 import { matchWallClockTimeExpression } from "../TimeExpressions/matchers/wallclockTime.js";
+import type { Token } from "../Token.js";
 import { readScopeDocumentContext } from "./DocumentContext.js";
 import { readScopeErrorContext } from "./ErrorContext.js";
 import type { Context, ContextFactory, Scope } from "./Scope.js";
 import { onAttachedSymbol, onMergeSymbol } from "./Scope.js";
+import { readScopeTemporalActiveContext } from "./TemporalActiveContext.js";
 
 const timeContextSymbol = Symbol("time");
 const currentStateSymbol = Symbol("state");
@@ -333,36 +337,13 @@ function getReferenceBeginFromScope(
 		return 0;
 	}
 
-	const isSourceElementTimedElement = TIMED_ELEMENTS.has(sourceElement);
 	const isSourceElementAnimation = TIMED_ELEMENTS_ANIMATIONS.has(sourceElement);
 
-	/*
-	 * At onAttachedSymbol time, nodeTree.push has not been called yet —
-	 * so currentNode IS the container, not the element being processed.
-	 * Its children are the already-pushed prior siblings.
-	 */
+	const previousSiblingScope = isSourceElementAnimation
+		? getPreviousSiblingScopeWithinAnimations(scope)
+		: getPreviousSiblingScopeWithinNodeTree(currentNode);
 
-	const previousSibling = currentNode.children
-		.filter((node) => !isNodeIgnored(node.content))
-		.findLast((node) => {
-			return (
-				/**
-				 * Given the possible order of elements in a TTML document, if the owner of this
-				 * time context is a content element or a region, its parent (currentNode) must
-				 * be either a region, a content element or an animate / set element.
-				 *
-				 * Otherwise, it must either have no siblings or have an animation sibling.
-				 *
-				 * Content elements and animations are timed on separate sequences. Although not
-				 * specified in the TTML2 standard, it doesn't make sense to use a set or an animate
-				 * element as sibling of a content element.
-				 */
-				(isSourceElementTimedElement && TIMED_ELEMENTS.has(node.content.content)) ||
-				(isSourceElementAnimation && TIMED_ELEMENTS_ANIMATIONS.has(node.content.content))
-			);
-		});
-
-	if (timeContainer === "par" || !previousSibling) {
+	if (timeContainer === "par" || !previousSiblingScope) {
 		/**
 		 * §I.2.2
 		 * > if sequential and no prior sibling timed element exists, then
@@ -374,7 +355,43 @@ function getReferenceBeginFromScope(
 		return readScopeTimeContext(currentNode.content[nodeScopeSymbol])?.startTime ?? 0;
 	}
 
-	return readScopeTimeContext(previousSibling.content[nodeScopeSymbol])?.endTime ?? 0;
+	return readScopeTimeContext(previousSiblingScope)?.endTime ?? 0;
+}
+
+function getPreviousSiblingScopeWithinNodeTree(
+	currentNode: NodeWithRelationship<Token & NodeWithAttributes & NodeWithScope>,
+): Scope | undefined {
+	/*
+	 * At onAttachedSymbol time, nodeTree.push has not been called yet —
+	 * so currentNode IS the container, not the element being processed.
+	 * Its children are the already-pushed prior siblings.
+	 */
+	return currentNode.children
+		.filter((node) => !isNodeIgnored(node.content))
+		.findLast((node) => TIMED_ELEMENTS.has(node.content.content))?.content[nodeScopeSymbol];
+}
+
+function getPreviousSiblingScopeWithinAnimations(scope: Scope): Scope | undefined {
+	const tac = readScopeTemporalActiveContext(scope);
+
+	const animations = tac?.animations;
+
+	if (!animations?.length) {
+		return undefined;
+	}
+
+	const lastAnimation = animations[animations.length - 1]!;
+
+	/**
+	 * Are the current animation and the last animation siblings within the same parent scope?
+	 * This helps excluding other parent animations. Isolating the context isn't enough as the
+	 * element that holds the animation may not have a TAC itself.
+	 */
+	if (lastAnimation.scope.parent !== scope.parent) {
+		return undefined;
+	}
+
+	return lastAnimation?.scope;
 }
 
 function parseTimeString(

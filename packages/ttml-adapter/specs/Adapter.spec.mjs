@@ -4387,6 +4387,52 @@ describe("Time container", () => {
 			]);
 		});
 
+		it("starts each out-of-line animation at the active end of the previously referenced animation", () => {
+			/*
+			 * TTML2 §13.2.1: referenced animations are inserted in the
+			 * element in the order of the specified IDREFs, so they are
+			 * timed like inline animations.
+			 */
+			const cues = cuesWithContent(
+				parseResult(
+					new TTMLAdapter(),
+					`
+					<tt xml:lang="" ttp:timeBase="media">
+						<head>
+							<animation>
+								<set xml:id="a" dur="1s" tts:color="red" />
+								<set xml:id="b" dur="1s" tts:color="blue" />
+							</animation>
+						</head>
+						<body>
+							<div>
+								<p timeContainer="seq" animate="a b">
+									<span dur="3s">A</span>
+								</p>
+							</div>
+						</body>
+					</tt>
+				`,
+				).data,
+			);
+
+			const cuesA = cues.filter((cue) => cue.content.trim() === "A");
+
+			expect(
+				cuesA.map((cue) => [
+					cue.startTime,
+					cue.endTime,
+					cue.entities
+						.filter(Entities.isAnimationEntity)
+						.map((animation) => [animation.styles.color[0], animation.delay, animation.duration]),
+				]),
+			).toEqual([
+				[0, 1000, [["red", 0, 1000]]],
+				[1000, 2000, [["blue", 0, 1000]]],
+				[2000, 3000, []],
+			]);
+		});
+
 		it("keeps the time slot of a content element that flows into no region", () => {
 			/*
 			 * TTML2 §11.3.1.3: timing is resolved on the whole document

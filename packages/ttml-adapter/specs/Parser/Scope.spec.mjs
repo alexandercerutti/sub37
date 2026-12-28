@@ -13,6 +13,11 @@ import {
 	createDocumentContext,
 	readScopeDocumentContext,
 } from "../../lib/Parser/Scope/DocumentContext.js";
+import {
+	createAnimationContainerContext,
+	createAnimationFactory,
+} from "../../lib/Parser/Scope/AnimationContainerContext.js";
+import { createTemporalActiveContext } from "../../lib/Parser/Scope/TemporalActiveContext.js";
 import { NodeTree } from "../../lib/Parser/Tags/NodeTree.js";
 import { nodeScopeSymbol } from "../../lib/Parser/Tags/NodeAttributes.js";
 import { TokenType } from "../../lib/Parser/Token.js";
@@ -465,15 +470,45 @@ describe("Scope and contexts", () => {
 				it("unit", () => {
 					/*
 					 * <p timeContainer="seq">
-					 * 	<set dur="1s" />
+					 * 	<set dur="1s" tts:color="red" />
 					 * 	<set dur="1s" />   ← the element being timed
 					 * </p>
+					 *
+					 * Mirrors the adapter: when the second <set> is timed, the first
+					 * one is already active on the <p>.
 					 */
 					const container = createSeqContainer();
 
-					appendElement(container, "set", {
-						dur: "1s",
-					});
+					const previousAnimationScope = createScope(
+						container.scope,
+						createTimeContext("set", {
+							dur: "1s",
+						}),
+					);
+
+					const previousAnimationFactory = createAnimationFactory(
+						"previous-animation",
+						"set",
+						{
+							dur: "1s",
+							"tts:color": "red",
+						},
+						(error) => {
+							throw error;
+						},
+					);
+
+					const previousAnimation = previousAnimationFactory.createInstance(
+						previousAnimationScope,
+						"p",
+					);
+
+					container.scope.addContexts(
+						createAnimationContainerContext([previousAnimation]),
+						createTemporalActiveContext({
+							animationsIDRefs: [previousAnimation.id],
+						}),
+					);
 
 					const scope = createScope(
 						container.scope,
