@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { RendererFixture as test } from "./RendererFixture.js";
 import type { Server } from "@sub37/server";
 import type { CaptionsRenderer } from "../lib/index.js";
+import { Entities } from "@sub37/adapter-utils";
 import type { Region, CueNode } from "@sub37/adapter-utils";
 
 declare global {
@@ -574,3 +575,74 @@ test.describe("TTML", () => {
 		expect(lineCount).toBe(2);
 	});
 }); // TTML
+
+test("scaled words reserve their painted width and preserve outer transforms", async ({ page }) => {
+	const results = await page.evaluate(
+		(style) => {
+			const renderer = document.createElement(
+				"captions-renderer",
+			) as InstanceType<CaptionsRenderer>;
+			renderer.style.cssText = "display:block;width:640px;height:320px;font:20px Arial";
+			document.body.append(renderer);
+			const results = [1, 2, 0.5, 0, 0.35].map((scale) => {
+				const cues = ["AA", "WiilMW", "BB"].map((content, index) => ({
+					id: "row",
+					startTime: 0,
+					endTime: 1,
+					content,
+					entities: [
+						{
+							...style,
+							styles:
+								index === 1
+									? {
+											...style.styles,
+											display: "inline-block",
+											transform: "translateY(2px)",
+											"--s37-glyph-scale-x": String(scale),
+										}
+									: style.styles,
+						},
+					],
+				}));
+				renderer.setCue(cues as CueNode[]);
+				const line = renderer.shadowRoot!.querySelector("p")!;
+				if (line.innerHTML.includes("--s37-glyph-scale-x")) {
+					throw new Error("Internal glyph scale leaked into the rendered styles");
+				}
+				const words = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+				const boxes = [];
+				while (words.nextNode()) {
+					const node = words.currentNode as Text;
+					if (!node.data.trim()) continue;
+					const range = document.createRange();
+					range.setStart(node, node.length - node.data.trimStart().length);
+					range.setEnd(node, node.length);
+					const { left, right, width, top } = range.getBoundingClientRect();
+					boxes.push({ left, right, width, top });
+				}
+				const [a, b, c] = boxes;
+				return {
+					scale,
+					width: b!.width,
+					leftGap: b!.left - a!.right,
+					rightGap: c!.left - b!.right,
+					shift: b!.top - a!.top,
+					height: line.clientHeight,
+				};
+			});
+			renderer.remove();
+			return results;
+		},
+		Entities.createLocalStyleEntity({ "font-size": "20px" }),
+	);
+
+	const normal = results[0]!;
+	for (const result of results) {
+		expect(Math.abs(result.width - normal.width * result.scale)).toBeLessThan(0.1);
+		expect(result.leftGap).toBeGreaterThanOrEqual(-0.1);
+		expect(Math.abs(result.rightGap - normal.rightGap)).toBeLessThan(0.1);
+		expect(result.shift).toBe(2);
+		expect(result.height).toBe(normal.height);
+	}
+});

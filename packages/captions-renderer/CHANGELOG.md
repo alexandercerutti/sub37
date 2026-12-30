@@ -1,5 +1,11 @@
 # @sub37/captions-renderer
 
+## Unreleased
+
+- Reserve the measured width of horizontally scaled words without replacing existing text transforms (#16).
+
+---
+
 ## **2.0.2** (06 Jul 2026)
 
 - Fixed regions vertical spacing reducing between each other when changing bottom-spacing (#29)

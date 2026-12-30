@@ -222,7 +222,15 @@ function getStylesForSpanElement(scope: Scope): ComputedCssProperties {
 		return {};
 	}
 
-	return tac.computeStylesForElement("span");
+	const styles = tac.computeStylesForElement("span");
+	const width = styles["--s37-font-width"];
+	if (!width) return styles;
+
+	delete styles["--s37-font-width"];
+	const scale = parseFloat(width) / parseFloat(styles["font-size"]!);
+	if (!Number.isFinite(scale) || scale === 1 || styles["display"] === "none") return styles;
+
+	return { ...styles, "--s37-glyph-scale-x": String(scale) };
 }
 
 function resolveAnimationEntities(

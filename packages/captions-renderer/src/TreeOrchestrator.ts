@@ -233,6 +233,8 @@ export default class TreeOrchestrator {
 		let latestCueId = "";
 		let latestNode: HTMLElement | undefined = undefined;
 		let latestHeight: number = 0;
+		const hasScaledText = cueNodes.some((cue) => getGlyphScale(cue) !== undefined);
+		let measured: ReturnType<typeof measureScaledRun> | undefined;
 
 		/**
 		 * This assumes we have wiped the tree before
@@ -284,7 +286,18 @@ export default class TreeOrchestrator {
 			 * for going on a new line.
 			 */
 
-			if (i > 0) {
+			const scale = hasScaledText ? getGlyphScale(cue) : undefined;
+			let advance: HTMLSpanElement | undefined;
+			if (scale !== undefined) {
+				if (!measured || i >= measured.end) {
+					measured = measureScaledRun(cues, i, textNode, line);
+				}
+				advance = wrapScaledWord(textNode, scale, measured, i);
+			}
+			const separator =
+				advance && latestNode && scale !== 0 ? document.createTextNode(" ") : undefined;
+			if (separator) advance?.before(separator);
+			if (!advance && i > 0) {
 				textNode.textContent = `\x20${textNode.textContent}`;
 			}
 
@@ -292,9 +305,10 @@ export default class TreeOrchestrator {
 			const shouldCreateNewLine = latestHeight > 0 && nextHeight >= latestHeight * 2;
 
 			if (shouldCreateNewLine) {
-				let textParentNode = textNode.parentNode as HTMLElement;
+				separator?.remove();
+				let textParentNode = (advance ?? textNode).parentNode as HTMLElement;
 				const [subTreeClone] = wrapIntoEntitiesDocumentFragment(
-					textNode,
+					advance ?? textNode,
 					cue.entities,
 					(element) => {
 						this.animatedElements.push(element);
@@ -324,7 +338,11 @@ export default class TreeOrchestrator {
 				 * We only want to track if a line height changes to take a whole new
 				 * line space.
 				 */
-				latestHeight = nextHeight;
+				latestHeight = hasScaledText && shouldCreateNewLine ? getLineHeight(line) : nextHeight;
+				if (scale !== undefined && line.firstElementChild) {
+					const lineHeight = parseFloat(getComputedStyle(line.firstElementChild).lineHeight);
+					if (latestHeight >= 2 * lineHeight) latestHeight = lineHeight;
+				}
 			}
 
 			latestCueId = cue.id;
@@ -385,8 +403,14 @@ export default class TreeOrchestrator {
 				}
 			}
 
-			const translateStep =
+			let translateStep =
 				latestHeight > 0 ? `${latestHeight * linesToBeScrolled}px` : `${1.5 * linesToBeScrolled}em`;
+
+			// A scaled word can occupy several visual rows in a single paragraph.
+			// Scroll by the measured overflow instead of counting those paragraphs.
+			if (hasScaledText && this.root.clientHeight > 0 && !shiftDownOffset) {
+				translateStep = `${Math.min(0, this.root.clientHeight - renderingRoot.offsetHeight)}px`;
+			}
 
 			this.insertionRootElement.style.transform = `translateY(${translateStep})`;
 
@@ -508,6 +532,79 @@ function createLine(lineEntities: Entities.LineStyleEntity[]): HTMLElement {
 	return lineNode;
 }
 
+function getGlyphScale(cue: CueNode): number | undefined {
+	for (const entity of cue.entities) {
+		if (!Entities.isLocalStyleEntity(entity)) continue;
+		const value = entity.styles["--s37-glyph-scale-x"];
+		if (value === undefined) continue;
+		const scale = Number(value);
+		if (Number.isFinite(scale) && scale >= 0 && scale !== 1) return scale;
+	}
+	return undefined;
+}
+
+// Split words inherit from one source cue. Measure only that run, in its live
+// style context, and discard the measurements after this render.
+function measureScaledRun(cues: CueNode[], start: number, text: Text, line: HTMLElement) {
+	const source = cues[start]!;
+	const probes: HTMLSpanElement[] = [];
+	let end = start;
+	do {
+		const probe = document.createElement("span");
+		probe.style.cssText = "display:inline-block;width:max-content";
+		probe.textContent = cues[end++]!.content;
+		probes.push(probe);
+	} while (
+		end < cues.length &&
+		cues[end]!.entities === source.entities &&
+		cues[end]!.id === source.id
+	);
+
+	const box = document.createElement("span");
+	box.setAttribute("aria-hidden", "true");
+	box.style.cssText = "position:absolute;visibility:hidden";
+	for (const probe of probes) box.append(probe);
+	text.before(box);
+	const widths = probes.map((probe) => parseFloat(getComputedStyle(probe).width));
+	const rtl = getComputedStyle(box).direction === "rtl";
+	const lineStyle = getComputedStyle(line);
+	const row = getComputedStyle(line.firstElementChild!);
+	const available =
+		line.clientWidth -
+		parseFloat(lineStyle.paddingLeft) -
+		parseFloat(lineStyle.paddingRight) -
+		parseFloat(row.paddingLeft) -
+		parseFloat(row.paddingRight);
+	box.remove();
+	return { start, end, widths, rtl, available, probes };
+}
+
+function wrapScaledWord(
+	text: Text,
+	scale: number,
+	run: ReturnType<typeof measureScaledRun>,
+	index: number,
+): HTMLSpanElement {
+	const width = run.widths[index - run.start]!;
+	const available = run.available;
+	const advance = document.createElement("span");
+	const glyphs = run.probes[index - run.start]!;
+	text.replaceWith(advance);
+	advance.append(glyphs);
+	glyphs.replaceChildren(text);
+	advance.style.display = "inline-block";
+	glyphs.style.transformOrigin = run.rtl ? "right center" : "left center";
+	glyphs.style.transform = `scaleX(${scale})`;
+	if (available > 0 && width * scale > available) {
+		glyphs.style.width = `${available / scale}px`;
+		glyphs.style.overflowWrap = "anywhere";
+		advance.style.width = `${available}px`;
+	} else {
+		advance.style.width = `${width * scale}px`;
+	}
+	return advance;
+}
+
 function getLineHeight(line: HTMLElement) {
 	return Math.floor(line.offsetHeight);
 }
@@ -546,6 +643,9 @@ function wrapIntoEntitiesDocumentFragment(
 
 		for (const [key, value] of styleEntities) {
 			switch (key) {
+				case "--s37-glyph-scale-x":
+					// Layout metadata consumed by getGlyphScale, never inherited CSS.
+					break;
 				case "color": {
 					/** Otherwise user cannot override the default style and track style */
 					styleNode.style.cssText += `${key}:var(${CSSVAR_TEXT_COLOR}, ${value});`;

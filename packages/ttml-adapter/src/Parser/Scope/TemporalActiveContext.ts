@@ -6,6 +6,7 @@
 
 import type { Context, ContextFactory, Scope } from "./Scope.js";
 import { onAttachedSymbol, onMergeSymbol } from "./Scope.js";
+import { resolveRelativeFontSize } from "../namespaces/tts/properties/fontSize.js";
 import type { SupportedCSSProperties } from "../parseStyle.js";
 import type { IDREF } from "../namespaces/xml/id.js";
 import { readScopeRegionContext } from "./RegionContainerContext.js";
@@ -35,6 +36,7 @@ declare module "./Scope" {
 }
 
 interface TemporalActiveInitParams {
+	isRegion?: boolean;
 	regionIDRef?: IDREF;
 	stylesIDRefs?: IDREF[];
 	animationsIDRefs?: IDREF[];
@@ -176,9 +178,22 @@ export function createTemporalActiveContext(
 					.concat(nestedStyles)
 					.concat(inlineStyles)
 					.reduce<ReturnType<TTMLStyle["apply"]>>((acc, style) => {
-						return Object.assign(acc, style.apply(element));
+						const applied = style.apply(element);
+						if (applied["font-size"]) delete acc["--s37-font-width"];
+						return Object.assign(acc, applied);
 					}, {});
 
+				if (computedStyles["font-size"]) {
+					if (computedStyles["--s37-font-width"] || parentComputedStyles["--s37-font-width"]) {
+						resolveRelativeFontSize(
+							computedStyles,
+							parentComputedStyles,
+							scope,
+							initParams.isRegion,
+						);
+					}
+					delete parentComputedStyles["--s37-font-width"];
+				}
 				return Object.assign({}, parentComputedStyles, computedStyles);
 			},
 			get region(): TTMLRegion | undefined {

@@ -1,5 +1,6 @@
 // @ts-check
 
+import { TTMLAdapter } from "../../../lib/index.js";
 import { describe, expect, it } from "@jest/globals";
 import { resolveStyleDefinitionByName } from "../../../lib/Parser/parseStyle.js";
 import { parseAttributeValue } from "../../../lib/Parser/grammar/parseAttributeValue.js";
@@ -99,5 +100,73 @@ describe("tts:fontSize", () => {
 
 			expect(pxValue).toBeCloseTo(1080 / 22, 5);
 		});
+	});
+});
+
+describe("two-component tts:fontSize", () => {
+	/** @param {string} size */
+	function layout(size, text = "A", extent = 'tts:extent="640px 480px"', region = false) {
+		const attr = `tts:fontSize="${size}"`;
+		const xml = `<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"
+			xmlns:tts="http://www.w3.org/ns/ttml#styling" ${extent}>
+			<head><layout><region xml:id="r" ${region ? attr : ""}/></layout></head>
+			<body><div><p region="r" begin="0s" end="1s" ${region ? "" : attr}>${text}</p></div></body>
+		</tt>`;
+		return Array.from(new TTMLAdapter().parse(xml))
+			.flat()
+			.map((cue) => {
+				expect(cue.error).toBeUndefined();
+				return cue.entities[0].styles;
+			});
+	}
+
+	it("scales only the text run and clears inherited scaling on a single length", () => {
+		const wide = { "font-size": "20px", "--s37-glyph-scale-x": "2" };
+		expect(layout("40px 20px", 'A<span tts:fontSize="12px">B</span>C')).toEqual([
+			wide,
+			{ "font-size": "12px" },
+			wide,
+		]);
+	});
+
+	it("uses the parent height for a single relative size and respects display none", () => {
+		expect(
+			layout("40px 20px", '<span tts:fontSize="50%">A</span><span tts:display="none">B</span>'),
+		).toEqual([{ "font-size": "10px" }]);
+	});
+
+	it("uses cell width and height independently on a non-square grid", () => {
+		expect(layout("1c 2c")).toEqual([{ "font-size": "64px", "--s37-glyph-scale-x": "0.3125" }]);
+	});
+
+	it.each(["50% 100%", "0.5em 1em"])("resolves %s against both parent dimensions", (size) => {
+		expect(layout("40px 20px", `<span tts:fontSize="${size}">A</span>`)).toEqual([
+			{ "font-size": "20px" },
+		]);
+	});
+
+	it("distinguishes region percentages from percentages of the initial square font", () => {
+		expect(layout("100% 100%", "A", undefined, true)).toEqual([
+			{ "font-size": "32px", "--s37-glyph-scale-x": "0.625" },
+		]);
+		expect(layout("100% 100%")).toEqual([{ "font-size": "32px" }]);
+	});
+
+	it.each([
+		["10rw 5rw", "32px"],
+		["10rh 5rh", "24px"],
+	])("resolves %s against the root extent", (size, height) => {
+		expect(layout(size)).toEqual([{ "font-size": height, "--s37-glyph-scale-x": "2" }]);
+	});
+
+	it("avoids identity transforms and division by zero", () => {
+		expect(layout("20px 20px")).toEqual([{ "font-size": "20px" }]);
+		expect(layout("0px 20px")).toEqual([{ "font-size": "20px", "--s37-glyph-scale-x": "0" }]);
+		expect(layout("20px 0px")).toEqual([{ "font-size": "0px" }]);
+	});
+
+	it("preserves the mixed-unit fallback and declines cells without extent", () => {
+		expect(layout("2c 20px")).toEqual([{ "font-size": "32px" }]);
+		expect(layout("1c 2c", "A", "")).toEqual([{}]);
 	});
 });
