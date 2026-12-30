@@ -607,6 +607,9 @@ test("scaled words reserve their painted width and preserve outer transforms", a
 				}));
 				renderer.setCue(cues as CueNode[]);
 				const line = renderer.shadowRoot!.querySelector("p")!;
+				if (line.innerHTML.includes("--s37-glyph-scale-x")) {
+					throw new Error("Internal glyph scale leaked into the rendered styles");
+				}
 				const words = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
 				const boxes = [];
 				while (words.nextNode()) {

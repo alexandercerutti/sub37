@@ -299,10 +299,9 @@ export default class TreeOrchestrator {
 
 			if (shouldCreateNewLine) {
 				separator?.remove();
-				if (advance) advance.replaceWith(textNode);
-				let textParentNode = textNode.parentNode as HTMLElement;
+				let textParentNode = (advance ?? textNode).parentNode as HTMLElement;
 				const [subTreeClone] = wrapIntoEntitiesDocumentFragment(
-					textNode,
+					advance ?? textNode,
 					cue.entities,
 					(element) => {
 						this.animatedElements.push(element);
@@ -324,7 +323,6 @@ export default class TreeOrchestrator {
 				}
 
 				renderingRoot.appendChild(line);
-				if (scale !== undefined) wrapScaledWord(textNode, scale, line);
 			}
 
 			if (nextHeight >= latestHeight * 2) {
@@ -551,8 +549,6 @@ function wrapScaledWord(text: Text, scale: number, line: HTMLElement): HTMLSpanE
 	glyphs.style.width = "max-content";
 	const metrics = getComputedStyle(glyphs);
 	const width = parseFloat(metrics.width);
-	glyphs.style.transformOrigin = metrics.direction === "rtl" ? "right center" : "left center";
-	glyphs.style.transform = `scaleX(${scale})`;
 	const box = getComputedStyle(line);
 	const row = getComputedStyle(line.firstElementChild!);
 	const available =
@@ -561,6 +557,8 @@ function wrapScaledWord(text: Text, scale: number, line: HTMLElement): HTMLSpanE
 		parseFloat(box.paddingRight) -
 		parseFloat(row.paddingLeft) -
 		parseFloat(row.paddingRight);
+	glyphs.style.transformOrigin = metrics.direction === "rtl" ? "right center" : "left center";
+	glyphs.style.transform = `scaleX(${scale})`;
 	if (available > 0 && width * scale > available) {
 		glyphs.style.width = `${available / scale}px`;
 		glyphs.style.overflowWrap = "anywhere";
@@ -609,6 +607,9 @@ function wrapIntoEntitiesDocumentFragment(
 
 		for (const [key, value] of styleEntities) {
 			switch (key) {
+				case "--s37-glyph-scale-x":
+					// Layout metadata consumed by getGlyphScale, never inherited CSS.
+					break;
 				case "color": {
 					/** Otherwise user cannot override the default style and track style */
 					styleNode.style.cssText += `${key}:var(${CSSVAR_TEXT_COLOR}, ${value});`;
