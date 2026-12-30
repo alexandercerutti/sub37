@@ -234,6 +234,7 @@ export default class TreeOrchestrator {
 		let latestNode: HTMLElement | undefined = undefined;
 		let latestHeight: number = 0;
 		const hasScaledText = cueNodes.some((cue) => getGlyphScale(cue) !== undefined);
+		let measured: ReturnType<typeof measureScaledRun> | undefined;
 
 		/**
 		 * This assumes we have wiped the tree before
@@ -286,7 +287,13 @@ export default class TreeOrchestrator {
 			 */
 
 			const scale = hasScaledText ? getGlyphScale(cue) : undefined;
-			const advance = scale === undefined ? undefined : wrapScaledWord(textNode, scale, line);
+			let advance: HTMLSpanElement | undefined;
+			if (scale !== undefined) {
+				if (!measured || i >= measured.end) {
+					measured = measureScaledRun(cues, i, textNode, line);
+				}
+				advance = wrapScaledWord(textNode, scale, measured, i);
+			}
 			const separator =
 				advance && latestNode && scale !== 0 ? document.createTextNode(" ") : undefined;
 			if (separator) advance?.before(separator);
@@ -536,28 +543,57 @@ function getGlyphScale(cue: CueNode): number | undefined {
 	return undefined;
 }
 
-// Measure after insertion so the browser shapes the word with the actual inherited font.
-// Only the inner span scales. Its parent reserves the corresponding inline advance.
-function wrapScaledWord(text: Text, scale: number, line: HTMLElement): HTMLSpanElement {
-	const advance = document.createElement("span");
-	const glyphs = document.createElement("span");
-	text.replaceWith(advance);
-	advance.append(glyphs);
-	glyphs.append(text);
-	advance.style.display = "inline-block";
-	glyphs.style.display = "inline-block";
-	glyphs.style.width = "max-content";
-	const metrics = getComputedStyle(glyphs);
-	const width = parseFloat(metrics.width);
-	const box = getComputedStyle(line);
+// Split words inherit from one source cue. Measure only that run, in its live
+// style context, and discard the measurements after this render.
+function measureScaledRun(cues: CueNode[], start: number, text: Text, line: HTMLElement) {
+	const source = cues[start]!;
+	const probes: HTMLSpanElement[] = [];
+	let end = start;
+	do {
+		const probe = document.createElement("span");
+		probe.style.cssText = "display:inline-block;width:max-content";
+		probe.textContent = cues[end++]!.content;
+		probes.push(probe);
+	} while (
+		end < cues.length &&
+		cues[end]!.entities === source.entities &&
+		cues[end]!.id === source.id
+	);
+
+	const box = document.createElement("span");
+	box.setAttribute("aria-hidden", "true");
+	box.style.cssText = "position:absolute;visibility:hidden";
+	for (const probe of probes) box.append(probe);
+	text.before(box);
+	const widths = probes.map((probe) => parseFloat(getComputedStyle(probe).width));
+	const rtl = getComputedStyle(box).direction === "rtl";
+	const lineStyle = getComputedStyle(line);
 	const row = getComputedStyle(line.firstElementChild!);
 	const available =
 		line.clientWidth -
-		parseFloat(box.paddingLeft) -
-		parseFloat(box.paddingRight) -
+		parseFloat(lineStyle.paddingLeft) -
+		parseFloat(lineStyle.paddingRight) -
 		parseFloat(row.paddingLeft) -
 		parseFloat(row.paddingRight);
-	glyphs.style.transformOrigin = metrics.direction === "rtl" ? "right center" : "left center";
+	box.remove();
+	return { start, end, widths, rtl, available, probes };
+}
+
+function wrapScaledWord(
+	text: Text,
+	scale: number,
+	run: ReturnType<typeof measureScaledRun>,
+	index: number,
+): HTMLSpanElement {
+	const width = run.widths[index - run.start]!;
+	const available = run.available;
+	const advance = document.createElement("span");
+	const glyphs = run.probes[index - run.start]!;
+	text.replaceWith(advance);
+	advance.append(glyphs);
+	glyphs.replaceChildren(text);
+	advance.style.display = "inline-block";
+	glyphs.style.transformOrigin = run.rtl ? "right center" : "left center";
 	glyphs.style.transform = `scaleX(${scale})`;
 	if (available > 0 && width * scale > available) {
 		glyphs.style.width = `${available / scale}px`;
