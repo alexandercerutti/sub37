@@ -1,5 +1,11 @@
 # @sub37/ttml-adapter
 
+## Unreleased
+
+- Fixed two-length `tts:fontSize` conversion for static text, including inherited dimensions and non-square cells (#16).
+
+---
+
 ## **1.0.4** (02 Aug 2026)
 
 - Fixed region derivation not inheriting correctly special semantics syntax properties (`tts:origin`, `tts:extent`...) when they were applied on a `div`;
