@@ -331,8 +331,11 @@ export default class TTMLAdapter extends BaseAdapter {
 						rootScope.addContexts(
 							createDocumentContext(nodeTree, token.attributes || {}),
 							createTimeContext({
-								// Default data. Will result in an infinite duration.
-								begin: "0s",
+								/**
+								 * Default data. Will result in an infinite duration.
+								 * This format is compatible with all time bases.
+								 */
+								begin: "00:00:00",
 							}),
 						);
 
