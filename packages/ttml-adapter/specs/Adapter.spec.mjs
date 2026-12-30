@@ -271,6 +271,84 @@ describe("Cues", () => {
 				/* referenceBegin for Second = end of First = 3s */
 				expect(cues[1]).toMatchObject({ startTime: 3000, endTime: 5000 });
 			});
+
+			it("should emit a cue starting from 0 when no element has a begin", () => {
+				const adapter = new TTMLAdapter();
+				const { data: cues } = parseResult(
+					adapter,
+					`
+						<tt ttp:timeBase="media" xml:lang="">
+							<body>
+								<div>
+									<p end="00:00:09">Hello</p>
+								</div>
+							</body>
+						</tt>
+						`,
+				);
+
+				expect(cues.length).toBe(1);
+				expect(cues[0]).toMatchObject({
+					content: "Hello",
+					startTime: 0,
+					endTime: 9000,
+				});
+			});
+		});
+
+		describe("ttp:timeBase 'clock'", () => {
+			it("should emit a cue starting from 0 when no element has a begin", () => {
+				const adapter = new TTMLAdapter();
+				const { data: cues } = parseResult(
+					adapter,
+					`
+						<tt ttp:timeBase="clock" xml:lang="">
+							<body>
+								<div>
+									<p end="00:00:09">Hello</p>
+								</div>
+							</body>
+						</tt>
+						`,
+				);
+
+				expect(cues.length).toBe(1);
+				expect(cues[0]).toMatchObject({
+					content: "Hello",
+					startTime: 0,
+					endTime: 9000,
+				});
+			});
+		});
+
+		describe("ttp:timeBase 'smpte'", () => {
+			it("should emit a cue when the document uses SMPTE time base", () => {
+				const adapter = new TTMLAdapter();
+				const { data: cues } = parseResult(
+					adapter,
+					`
+						<tt
+							xml:lang=""
+							ttp:timeBase="smpte"
+							ttp:markerMode="continuous"
+							ttp:frameRate="25"
+						>
+							<body>
+								<div>
+									<p begin="00:00:02:00" end="00:00:09:00">Hello</p>
+								</div>
+							</body>
+						</tt>
+						`,
+				);
+
+				expect(cues.length).toBe(1);
+				expect(cues[0]).toMatchObject({
+					content: "Hello",
+					startTime: 2000,
+					endTime: 9000,
+				});
+			});
 		});
 	});
 
