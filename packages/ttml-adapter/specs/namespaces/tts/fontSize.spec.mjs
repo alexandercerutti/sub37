@@ -121,7 +121,7 @@ describe("two-component tts:fontSize", () => {
 	}
 
 	it("scales only the text run and clears inherited scaling on a single length", () => {
-		const wide = { "font-size": "20px", transform: "scaleX(2)", display: "inline-block" };
+		const wide = { "font-size": "20px", "--s37-glyph-scale-x": "2" };
 		expect(layout("40px 20px", 'A<span tts:fontSize="12px">B</span>C')).toEqual([
 			wide,
 			{ "font-size": "12px" },
@@ -136,9 +136,7 @@ describe("two-component tts:fontSize", () => {
 	});
 
 	it("uses cell width and height independently on a non-square grid", () => {
-		expect(layout("1c 2c")).toEqual([
-			{ "font-size": "64px", transform: "scaleX(0.3125)", display: "inline-block" },
-		]);
+		expect(layout("1c 2c")).toEqual([{ "font-size": "64px", "--s37-glyph-scale-x": "0.3125" }]);
 	});
 
 	it.each(["50% 100%", "0.5em 1em"])("resolves %s against both parent dimensions", (size) => {
@@ -149,7 +147,7 @@ describe("two-component tts:fontSize", () => {
 
 	it("distinguishes region percentages from percentages of the initial square font", () => {
 		expect(layout("100% 100%", "A", undefined, true)).toEqual([
-			{ "font-size": "32px", transform: "scaleX(0.625)", display: "inline-block" },
+			{ "font-size": "32px", "--s37-glyph-scale-x": "0.625" },
 		]);
 		expect(layout("100% 100%")).toEqual([{ "font-size": "32px" }]);
 	});
@@ -158,16 +156,12 @@ describe("two-component tts:fontSize", () => {
 		["10rw 5rw", "32px"],
 		["10rh 5rh", "24px"],
 	])("resolves %s against the root extent", (size, height) => {
-		expect(layout(size)).toEqual([
-			{ "font-size": height, transform: "scaleX(2)", display: "inline-block" },
-		]);
+		expect(layout(size)).toEqual([{ "font-size": height, "--s37-glyph-scale-x": "2" }]);
 	});
 
 	it("avoids identity transforms and division by zero", () => {
 		expect(layout("20px 20px")).toEqual([{ "font-size": "20px" }]);
-		expect(layout("0px 20px")).toEqual([
-			{ "font-size": "20px", transform: "scaleX(0)", display: "inline-block" },
-		]);
+		expect(layout("0px 20px")).toEqual([{ "font-size": "20px", "--s37-glyph-scale-x": "0" }]);
 		expect(layout("20px 0px")).toEqual([{ "font-size": "0px" }]);
 	});
 

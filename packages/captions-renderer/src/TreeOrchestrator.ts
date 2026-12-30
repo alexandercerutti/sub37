@@ -233,6 +233,7 @@ export default class TreeOrchestrator {
 		let latestCueId = "";
 		let latestNode: HTMLElement | undefined = undefined;
 		let latestHeight: number = 0;
+		const hasScaledText = cueNodes.some((cue) => getGlyphScale(cue) !== undefined);
 
 		/**
 		 * This assumes we have wiped the tree before
@@ -284,7 +285,12 @@ export default class TreeOrchestrator {
 			 * for going on a new line.
 			 */
 
-			if (i > 0) {
+			const scale = hasScaledText ? getGlyphScale(cue) : undefined;
+			const advance = scale === undefined ? undefined : wrapScaledWord(textNode, scale, line);
+			const separator =
+				advance && latestNode && scale !== 0 ? document.createTextNode(" ") : undefined;
+			if (separator) advance?.before(separator);
+			if (!advance && i > 0) {
 				textNode.textContent = `\x20${textNode.textContent}`;
 			}
 
@@ -292,6 +298,8 @@ export default class TreeOrchestrator {
 			const shouldCreateNewLine = latestHeight > 0 && nextHeight >= latestHeight * 2;
 
 			if (shouldCreateNewLine) {
+				separator?.remove();
+				if (advance) advance.replaceWith(textNode);
 				let textParentNode = textNode.parentNode as HTMLElement;
 				const [subTreeClone] = wrapIntoEntitiesDocumentFragment(
 					textNode,
@@ -316,6 +324,7 @@ export default class TreeOrchestrator {
 				}
 
 				renderingRoot.appendChild(line);
+				if (scale !== undefined) wrapScaledWord(textNode, scale, line);
 			}
 
 			if (nextHeight >= latestHeight * 2) {
@@ -324,7 +333,11 @@ export default class TreeOrchestrator {
 				 * We only want to track if a line height changes to take a whole new
 				 * line space.
 				 */
-				latestHeight = nextHeight;
+				latestHeight = hasScaledText && shouldCreateNewLine ? getLineHeight(line) : nextHeight;
+				if (scale !== undefined && line.firstElementChild) {
+					const lineHeight = parseFloat(getComputedStyle(line.firstElementChild).lineHeight);
+					if (latestHeight >= 2 * lineHeight) latestHeight = lineHeight;
+				}
 			}
 
 			latestCueId = cue.id;
@@ -385,8 +398,14 @@ export default class TreeOrchestrator {
 				}
 			}
 
-			const translateStep =
+			let translateStep =
 				latestHeight > 0 ? `${latestHeight * linesToBeScrolled}px` : `${1.5 * linesToBeScrolled}em`;
+
+			// A scaled word can occupy several visual rows in a single paragraph.
+			// Scroll by the measured overflow instead of counting those paragraphs.
+			if (hasScaledText && this.root.clientHeight > 0 && !shiftDownOffset) {
+				translateStep = `${Math.min(0, this.root.clientHeight - renderingRoot.offsetHeight)}px`;
+			}
 
 			this.insertionRootElement.style.transform = `translateY(${translateStep})`;
 
@@ -506,6 +525,50 @@ function createLine(lineEntities: Entities.LineStyleEntity[]): HTMLElement {
 
 	lineNode.appendChild(document.createElement("span"));
 	return lineNode;
+}
+
+function getGlyphScale(cue: CueNode): number | undefined {
+	for (const entity of cue.entities) {
+		if (!Entities.isLocalStyleEntity(entity)) continue;
+		const value = entity.styles["--s37-glyph-scale-x"];
+		if (value === undefined) continue;
+		const scale = Number(value);
+		if (Number.isFinite(scale) && scale >= 0 && scale !== 1) return scale;
+	}
+	return undefined;
+}
+
+// Measure after insertion so the browser shapes the word with the actual inherited font.
+// Only the inner span scales. Its parent reserves the corresponding inline advance.
+function wrapScaledWord(text: Text, scale: number, line: HTMLElement): HTMLSpanElement {
+	const advance = document.createElement("span");
+	const glyphs = document.createElement("span");
+	text.replaceWith(advance);
+	advance.append(glyphs);
+	glyphs.append(text);
+	advance.style.display = "inline-block";
+	glyphs.style.display = "inline-block";
+	glyphs.style.width = "max-content";
+	const metrics = getComputedStyle(glyphs);
+	const width = parseFloat(metrics.width);
+	glyphs.style.transformOrigin = metrics.direction === "rtl" ? "right center" : "left center";
+	glyphs.style.transform = `scaleX(${scale})`;
+	const box = getComputedStyle(line);
+	const row = getComputedStyle(line.firstElementChild!);
+	const available =
+		line.clientWidth -
+		parseFloat(box.paddingLeft) -
+		parseFloat(box.paddingRight) -
+		parseFloat(row.paddingLeft) -
+		parseFloat(row.paddingRight);
+	if (available > 0 && width * scale > available) {
+		glyphs.style.width = `${available / scale}px`;
+		glyphs.style.overflowWrap = "anywhere";
+		advance.style.width = `${available}px`;
+	} else {
+		advance.style.width = `${width * scale}px`;
+	}
+	return advance;
 }
 
 function getLineHeight(line: HTMLElement) {

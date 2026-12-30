@@ -230,7 +230,7 @@ function getStylesForSpanElement(scope: Scope): ComputedCssProperties {
 	const scale = parseFloat(width) / parseFloat(styles["font-size"]!);
 	if (!Number.isFinite(scale) || scale === 1 || styles["display"] === "none") return styles;
 
-	return { ...styles, transform: `scaleX(${scale})`, display: "inline-block" };
+	return { ...styles, "--s37-glyph-scale-x": String(scale) };
 }
 
 function resolveAnimationEntities(
