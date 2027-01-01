@@ -614,6 +614,20 @@ describe("Tokenizer", () => {
 		});
 	});
 
+	describe("Error position", () => {
+		it("should report the offset of the token that has the error", () => {
+			const content = `<div begin="0s">\n\t<p xml:id="ns:local">`;
+			/** @type {number[]} */
+			const offsets = [];
+			const tokenizer = new Tokenizer(content, (error, critical, offset) => offsets.push(offset));
+
+			tokenizer.nextToken(); // <div>
+			tokenizer.nextToken(); // <p>
+
+			expect(offsets).toEqual([content.indexOf("<p")]);
+		});
+	});
+
 	describe("xml:id validation", () => {
 		it("should drop an xml:id attribute whose value contains a colon", () => {
 			/*

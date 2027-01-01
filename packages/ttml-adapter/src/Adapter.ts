@@ -216,7 +216,10 @@ export default class TTMLAdapter extends BaseAdapter {
 		const nodeTree = new NodeTree<
 			Token & NodeWithAttributes & NodeWithScope & NodeWithDestinationMatch
 		>();
-		const tokenizer = new Tokenizer(rawContent, onErrorReport);
+		const tokenizer = new Tokenizer(rawContent, (error, critical, offset) => {
+			errorContext.setTokenPosition(offset);
+			errorContext.report(error, critical);
+		});
 
 		let token: Token | null = null;
 		const rootVisitor = createVisitor(RepresentationTree);
@@ -243,7 +246,7 @@ export default class TTMLAdapter extends BaseAdapter {
 					const failedChunk =
 						rawContent
 							.substring(currentTokenOffset, currentTokenOffset + 50)
-							.replace(/\s+/g, " ")
+							.replace(/\s+/g, "\x20")
 							.trimStart() + "...";
 
 					return {

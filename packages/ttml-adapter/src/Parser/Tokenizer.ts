@@ -268,7 +268,7 @@ enum TokenizerState {
 }
 
 export class Tokenizer {
-	private onParseError: (error: Error, critical: boolean) => void;
+	private onParseError: (error: Error, critical: boolean, offset: number) => void;
 	private sourceWindow: ReturnType<typeof createTextSlidingWindow>;
 	private lastTagName: string = "";
 	private column = 0;
@@ -276,7 +276,10 @@ export class Tokenizer {
 	private offset = 0;
 	private xmlSpaceStack: ("default" | "preserve")[] = ["default"];
 
-	public constructor(rawContent: string, onParseError: (error: Error, critical: boolean) => void) {
+	public constructor(
+		rawContent: string,
+		onParseError: (error: Error, critical: boolean, offset: number) => void,
+	) {
 		this.sourceWindow = createTextSlidingWindow(rawContent, 0);
 		this.onParseError = onParseError;
 	}
@@ -364,7 +367,11 @@ export class Tokenizer {
 						const { nextChar } = this.sourceWindow;
 
 						if (!nextChar) {
-							this.onParseError(new Error("Unexpected end of content after '<!'"), true);
+							this.onParseError(
+								new Error("Unexpected end of content after '<!'"),
+								true,
+								this.offset,
+							);
 							return null;
 						}
 
@@ -731,6 +738,7 @@ export class Tokenizer {
 									`Attribute "${currentAttributeName}" value is not properly closed with "${currentAttributeValueDelimiter}".`,
 								),
 								false,
+								this.offset,
 							);
 						}
 
@@ -778,6 +786,7 @@ export class Tokenizer {
 											`The value "${fullAttributeValue}" of the "xml:id" attribute contains a colon, which is not allowed.`,
 										),
 										false,
+										this.offset,
 									);
 
 									result = "";

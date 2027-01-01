@@ -32,6 +32,25 @@ describe("General", () => {
 		expect(result.errors.length).toBeGreaterThan(0);
 		expect(result.errors.some((e) => e.isCritical)).toBe(true);
 	});
+
+	it("should report the element with an invalid xml:id as the failed chunk", () => {
+		const { errors } = parseResult(
+			new TTMLAdapter(),
+			`
+			<tt xml:lang="en">
+				<body>
+					<div begin="0s" end="10s" region="a-region-with-a-very-long-name">
+						<p xml:id="ns:local" begin="0s" dur="1s">Hello</p>
+					</div>
+				</body>
+			</tt>
+		`,
+		);
+
+		const invalidIdError = errors.find((e) => e.error.message.includes("contains a colon"));
+
+		expect(invalidIdError?.failedChunk).toMatch(/^<p xml:id="ns:local"/);
+	});
 });
 // #endregion
 
