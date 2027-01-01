@@ -209,14 +209,14 @@ export default class TTMLAdapter extends BaseAdapter {
 		);
 
 		const errorContext = readScopeErrorContext(rootScope)!;
-		const onErrorReport = (error: Error) => errorContext.report(error, false);
+		const onErrorReport = (error: Error, critical = false) => errorContext.report(error, critical);
 
 		let treeScope: Scope | undefined = rootScope;
 
 		const nodeTree = new NodeTree<
 			Token & NodeWithAttributes & NodeWithScope & NodeWithDestinationMatch
 		>();
-		const tokenizer = new Tokenizer(rawContent);
+		const tokenizer = new Tokenizer(rawContent, onErrorReport);
 
 		let token: Token | null = null;
 		const rootVisitor = createVisitor(RepresentationTree);
